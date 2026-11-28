@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.11.23";
+const ECC_VERSION = "2026.11.24";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -138,7 +138,12 @@ class EdilkaminControlCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    // Champ quitté (liste fermée, saisie terminée) : rafraîchissement mis en attente pendant la saisie
+    this.shadowRoot.addEventListener("focusout", () => setTimeout(() => this._flush(), 0));
+    // Choix fait dans une liste : la liste rend la main pour que la carte se rafraîchisse
+    this.shadowRoot.addEventListener("change", (ev) => { if (ev.target?.tagName === "SELECT") ev.target.blur(); });
     this._sig = "";
+    this._dirty = false;
     this._confirm = null;
     this._hist = null;
     this._histAt = 0;
@@ -183,10 +188,24 @@ class EdilkaminControlCard extends HTMLElement {
     }
     const sig = this._signature();
     if (sig !== this._sig) {
-      this._sig = sig;
-      this._render();
+      // Pas de nouveau rendu pendant une saisie : il détruirait la liste ouverte ou le texte tapé
+      if (this._busy()) this._dirty = true;
+      else { this._sig = sig; this._render(); }
     }
     if (this._config.show_tracking && this._config.show_graph) this._loadHistory();
+  }
+
+  // Saisie en cours : champ texte, heure ou liste ayant le focus, ou bouton d'heure maintenu
+  _busy() {
+    const a = this.shadowRoot?.activeElement;
+    return !!this._pend || !!(a && ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName));
+  }
+
+  // Rendu mis en attente pendant la saisie, fait dès que le champ est quitté
+  _flush() {
+    if (!this._dirty || this._busy() || !this._hass || !this._resolved) return;
+    this._sig = this._signature();
+    this._render();
   }
 
   _orderSig(hass) {
@@ -280,6 +299,7 @@ class EdilkaminControlCard extends HTMLElement {
   /* ------------------------------------------------------------ rendu */
   _render() {
     if (!this._hass || !this._resolved) return;
+    this._dirty = false;
     const c = this._config;
     const parts = [];
     if (c.mode === "planning") {
