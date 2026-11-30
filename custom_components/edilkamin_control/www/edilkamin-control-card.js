@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.11.24";
+const ECC_VERSION = "2026.11.25";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -39,7 +39,7 @@ const ECC_I18N = {
     add_profile: "Ajouter une programmation", del: "Supprimer", confirm_del: "Supprimer ?", close: "Fermer",
     name: "Nom", start: "Début", end: "Fin", fan1s: "Ventil. 1", fan2s: "Ventil. 2",
     manage: "Gérer les programmations", schedules: "Programmations", new_schedule: "Nouvelle programmation", create: "Créer",
-    new_name: "Nouvelle", if_away: "Si absent", move_up: "Monter", move_down: "Descendre",
+    new_name: "Nouvelle", if_away: "Si absent", away_same: "inchangée", move_up: "Monter", move_down: "Descendre",
     reservoir: "Réservoir de granulés", res_hours: "Chauffe depuis le remplissage", last_load: "Dernier chargement",
     last_res: "Durée du dernier réservoir", avg_res: "Durée moyenne d’un réservoir", res_auto: "Autonomie estimée du réservoir",
     alert_after: "Alerte après (0 = désactivée)", stove_reserve: "Réserve signalée par le poêle", stock_left: "Stock restant (Suivi Stock Pellet)",
@@ -76,7 +76,7 @@ const ECC_I18N = {
     add_profile: "Add a schedule", del: "Delete", confirm_del: "Delete?", close: "Close",
     name: "Name", start: "Start", end: "End", fan1s: "Fan 1", fan2s: "Fan 2",
     manage: "Manage schedules", schedules: "Schedules", new_schedule: "New schedule", create: "Create",
-    new_name: "New", if_away: "If away", move_up: "Move up", move_down: "Move down",
+    new_name: "New", if_away: "If away", away_same: "unchanged", move_up: "Move up", move_down: "Move down",
     reservoir: "Pellet hopper", res_hours: "Burn time since refill", last_load: "Last load",
     last_res: "Last hopper duration", avg_res: "Average hopper duration", res_auto: "Estimated hopper autonomy",
     alert_after: "Alert after (0 = off)", stove_reserve: "Reserve reported by the stove", stock_left: "Stock left (Suivi Stock Pellet)",
@@ -872,7 +872,14 @@ class EdilkaminControlCard extends HTMLElement {
       v.fan2 != null ? t("fan2", "V2 " + v.fan2) : "",
     ].join("");
     const sb = v.mode === "standby";
-    const l2 = t("mode", sb ? this._t("standby") : this._t("mode_run"), sb ? "sb" : "run") + t("relax", this._t("silence"), v.relax ? "rx" : "off");
+    // Si absent (présence configurée) : programmation appliquée à la place quand la maison est vide
+    let away = "";
+    if (v.absent != null && v.opts?.absent) {
+      const none = v.absent === v.opts.absent[0];
+      const lbl = none ? this._t("away_same") : String(v.absent).replace(/^P\d+\s*·\s*/, "");
+      away = t("absent", `${this._t("if_away")} : ${lbl}`, none ? "off" : "away");
+    }
+    const l2 = t("mode", sb ? this._t("standby") : this._t("mode_run"), sb ? "sb" : "run") + t("relax", this._t("silence"), v.relax ? "rx" : "off") + away;
     return `<div class="tags">${l1}</div><div class="tags">${l2}</div>`;
   }
 
@@ -1325,6 +1332,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .tag.run { background: rgba(240,107,33,.16); color: var(--ecc-accent); }
 .tag.rx { background: rgba(46,165,95,.16); color: #2ea55f; }
 .tag.off { background: rgba(127,127,127,.10); color: var(--secondary-text-color); opacity: .55; }
+.tag.away { background: rgba(66,133,244,.16); color: #3b78e7; }
 .overlay { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; box-sizing: border-box; background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 20px 20px 0 0; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); }
 @media (min-width: 700px) { .overlay { align-items: center; } .sheet { border-radius: 20px; } }

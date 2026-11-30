@@ -178,7 +178,7 @@ climate: climate.poele
 
 - **Gérer les programmations** ouvre le menu : liste, modification, création et suppression.
 - **Replier / déployer** : un appui sur le titre « Programmation » (flèche ▸ / ▾) replie la liste sur la seule programmation en cours, affichée en entier (horaires, jours, consigne réglable, étiquettes) ; sans programmation en cours, l'heure du prochain changement s'affiche. L'état est retenu sur chaque appareil.
-- Les étiquettes d'une programmation (Puissance, V1, V2, Stand-by, Silence) changent la valeur à chaque appui.
+- Les étiquettes d'une programmation (Puissance, V1, V2, Stand-by, Silence, Si absent) changent la valeur à chaque appui. « Si absent » (affichée quand une présence est configurée) indique la programmation appliquée à la place quand la maison est vide, ou « inchangée » si la programmation s'applique quand même.
 - **Classement** : dans le menu des programmations, les flèches ▲ ▼ changent l'ordre (la plus haute l'emporte en cas de chevauchement).
 - **Heures** : début et fin se règlent avec − / + par pas de 5 minutes (appui long pour défiler) ; un appui sur l'heure ouvre le sélecteur.
 - **Jours fériés** : bouton sous les jours de la semaine. Il est grisé tant qu'aucun calendrier de jours fériés n'est choisi dans les options de l'intégration ; la liste affiche alors « + fériés ».
@@ -456,7 +456,7 @@ climate: climate.stove
 
 - **Manage schedules** opens the menu: list, edit, create and delete.
 - **Fold / unfold**: tapping the “Schedules” title (▸ / ▾ arrow) folds the list down to the running schedule only, shown in full (times, days, adjustable setpoint, tags); with no schedule running, the next change time is shown. The state is kept on each device.
-- The tags of a schedule (Power, V1, V2, Standby, Silent) change the value on each tap.
+- The tags of a schedule (Power, V1, V2, Standby, Silent, If away) change the value on each tap. “If away” (shown when presence is configured) gives the schedule applied instead when the house is empty, or “unchanged” when the schedule still applies.
 - **Ordering**: in the schedule menu, the ▲ ▼ arrows change the order (the highest wins when schedules overlap).
 - **Times**: start and end are set with − / + in 5-minute steps (hold to scroll); tapping the time opens the picker.
 - **Public holidays**: button under the weekdays. It is greyed out until a public holidays calendar is chosen in the integration options; the list then shows “+ fériés” (“+ holidays” in English).
