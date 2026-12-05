@@ -25,7 +25,8 @@ Elle n'intervient pas sur le poêle lui-même : tout passe par les entités publ
 
 #### Programmations
 
-- **Programmations** (10 au maximum) : nom, début, fin (début = fin : toute la journée, plage pouvant passer minuit), jours de la semaine et jours fériés, consigne, mode Marche ou Stand-by, puissance (Auto ou P1 à P5), ventilation 1, ventilation 2, silence (Relax). En cas de chevauchement, la programmation la plus haute dans la liste l'emporte.
+- **Programmations** (10 au maximum) : nom, début, fin (début = fin : toute la journée, plage pouvant passer minuit), jours de la semaine et jours fériés, consigne, mode Marche, Stand-by ou Arrêt, puissance (Auto ou P1 à P5), ventilation 1, ventilation 2, silence (Relax). En cas de chevauchement, la programmation la plus haute dans la liste l'emporte.
+- **Mode Arrêt** : le poêle est éteint au début de la plage (une seule fois) et la programmation ne l'allume pas pendant la plage ; consigne, puissance, ventilations et silence ne servent pas. Rallumé à la main, il reste allumé jusqu'au prochain changement. Placée en haut de la liste, une programmation en Arrêt l'emporte sur les autres (vacances, par exemple) ; « Si absent » peut aussi désigner une programmation en Arrêt pour éteindre le poêle quand la maison est vide. Le planning de secours de l'ESP32 ne connaît pas ce mode : une programmation en Arrêt n'y est pas envoyée.
 - **Allumage et extinction** : passage hors programmation → programmation, réactivation de la programmation, forçage, et début ou fin de plage quand le poêle est éteint alors que la programmation est en Marche, ou en Stand-by avec une température sous la consigne. Hors programmation, le poêle est éteint (une seule fois, au changement).
 - **Programmation forcée** : une programmation appliquée tout de suite, jusqu'au prochain début ou fin de plage.
 - **Jours fériés** : avec le calendrier de l'intégration Jours fériés (Holiday) de Home Assistant, une programmation peut être cochée « Jours fériés ». Un jour férié, seules les programmations cochées s'appliquent, à la place de celles du jour de la semaine ; si aucune n'est cochée, le jour de la semaine s'applique. Sans ce calendrier, la case ne peut pas être cochée.
@@ -178,7 +179,7 @@ climate: climate.poele
 
 - **Gérer les programmations** ouvre le menu : liste, modification, création et suppression.
 - **Replier / déployer** : un appui sur le titre « Programmation » (flèche ▸ / ▾) replie la liste sur la seule programmation en cours, affichée en entier (horaires, jours, consigne réglable, étiquettes) ; sans programmation en cours, l'heure du prochain changement s'affiche. L'état est retenu sur chaque appareil.
-- Les étiquettes d'une programmation (Puissance, V1, V2, Stand-by, Silence, Si absent) changent la valeur à chaque appui. « Si absent » (affichée quand une présence est configurée) indique la programmation appliquée à la place quand la maison est vide, ou « inchangée » si la programmation s'applique quand même.
+- Les étiquettes d'une programmation (Puissance, V1, V2, Marche / Stand-by / Arrêt, Silence, Si absent) changent la valeur à chaque appui. Une programmation en Arrêt n'affiche que son mode et « Si absent », et « Arrêt » à la place de la consigne ; dans la fiche de modification, le mode se choisit entre Marche, Stand-by et Arrêt. « Si absent » (affichée quand une présence est configurée) indique la programmation appliquée à la place quand la maison est vide, ou « inchangée » si la programmation s'applique quand même.
 - **Classement** : dans le menu des programmations, les flèches ▲ ▼ changent l'ordre (la plus haute l'emporte en cas de chevauchement).
 - **Heures** : début et fin se règlent avec − / + par pas de 5 minutes (appui long pour défiler) ; un appui sur l'heure ouvre le sélecteur.
 - **Jours fériés** : bouton sous les jours de la semaine. Il est grisé tant qu'aucun calendrier de jours fériés n'est choisi dans les options de l'intégration ; la liste affiche alors « + fériés ».
@@ -256,7 +257,7 @@ Les identifiants dépendent du nom de l'entrée (ici « Poêle »).
 | `text.poele_soiree_nom` | Nom |
 | `time.poele_soiree_debut`, `time.poele_soiree_fin` | Début et fin |
 | `number.poele_soiree_consigne` | Consigne |
-| `select.poele_soiree_mode` | Marche ou Stand-by |
+| `select.poele_soiree_mode` | Marche, Stand-by ou Arrêt |
 | `select.poele_soiree_puissance` | Auto ou Man. P1 à P5 |
 | `select.poele_soiree_ventilation_1`, `select.poele_soiree_ventilation_2` | Ventilations |
 | `switch.poele_soiree_silence` | Relax |
@@ -303,7 +304,8 @@ It does not touch the stove itself: everything goes through the entities publish
 
 #### Schedules
 
-- **Schedules** (up to 10): name, start, end (start = end: all day, slots may cross midnight), days of the week and public holidays, setpoint, Run or Standby, power (Auto or P1 to P5), fan 1, fan 2, silent (Relax). When schedules overlap, the one highest in the list wins.
+- **Schedules** (up to 10): name, start, end (start = end: all day, slots may cross midnight), days of the week and public holidays, setpoint, Run, Standby or Off mode, power (Auto or P1 to P5), fan 1, fan 2, silent (Relax). When schedules overlap, the one highest in the list wins.
+- **Off mode**: the stove is switched off at the start of the slot (once) and the schedule does not light it during the slot; setpoint, power, fans and silent are not used. Lit by hand, it stays on until the next change. Placed at the top of the list, an Off schedule wins over the others (holidays, for example); “If away” can also point to an Off schedule to switch the stove off when the house is empty. The ESP32 backup schedule does not know this mode: an Off schedule is not sent to it.
 - **Turning on and off**: leaving no schedule for a schedule, re-enabling scheduling, forcing, and a slot start or end while the stove is off and the schedule is in Run, or in Standby with the temperature below the setpoint. Outside any schedule the stove is turned off (once, on the change).
 - **Forced schedule**: one schedule applied right away, until the next slot start or end.
 - **Public holidays**: with the calendar of Home Assistant's Holiday integration, a schedule can be ticked “Public holidays”. On a public holiday, only the ticked schedules apply, instead of the weekday ones; if none is ticked, the weekday applies. Without this calendar, the box cannot be ticked.
@@ -456,7 +458,7 @@ climate: climate.stove
 
 - **Manage schedules** opens the menu: list, edit, create and delete.
 - **Fold / unfold**: tapping the “Schedules” title (▸ / ▾ arrow) folds the list down to the running schedule only, shown in full (times, days, adjustable setpoint, tags); with no schedule running, the next change time is shown. The state is kept on each device.
-- The tags of a schedule (Power, V1, V2, Standby, Silent, If away) change the value on each tap. “If away” (shown when presence is configured) gives the schedule applied instead when the house is empty, or “unchanged” when the schedule still applies.
+- The tags of a schedule (Power, V1, V2, Run / Standby / Off, Silent, If away) change the value on each tap. An Off schedule only shows its mode and “If away”, and “Off” instead of the setpoint; in the edit sheet, the mode is chosen between Run, Standby and Off. “If away” (shown when presence is configured) gives the schedule applied instead when the house is empty, or “unchanged” when the schedule still applies.
 - **Ordering**: in the schedule menu, the ▲ ▼ arrows change the order (the highest wins when schedules overlap).
 - **Times**: start and end are set with − / + in 5-minute steps (hold to scroll); tapping the time opens the picker.
 - **Public holidays**: button under the weekdays. It is greyed out until a public holidays calendar is chosen in the integration options; the list then shows “+ fériés” (“+ holidays” in English).
@@ -534,7 +536,7 @@ The entity IDs depend on the entry name and on the Home Assistant language (show
 | `text.stove_evening_name` | Name |
 | `time.stove_evening_start`, `time.stove_evening_end` | Start and end |
 | `number.stove_evening_setpoint` | Setpoint |
-| `select.stove_evening_mode` | Run or Standby |
+| `select.stove_evening_mode` | Run, Standby or Off |
 | `select.stove_evening_power` | Auto or Man. P1 to P5 |
 | `select.stove_evening_fan_1`, `select.stove_evening_fan_2` | Fans |
 | `switch.stove_evening_silent` | Relax |

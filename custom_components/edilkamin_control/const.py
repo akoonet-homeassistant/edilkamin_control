@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "edilkamin_control"
-VERSION = "2026.11.25"
+VERSION = "2026.12.1"
 
 # Clés de configuration (entrée de configuration / options)
 CONF_CLIMATE = "climate"
@@ -47,7 +47,8 @@ ALARM_SUFFIXES = {"alarm": ("binary_sensor", ("_alarme", "_alarm")), "alarm_labe
 # Modes d'une programmation
 MODE_RUN = "run"
 MODE_STANDBY = "standby"
-MODES = [MODE_RUN, MODE_STANDBY]
+MODE_OFF = "off"  # poêle éteint pendant la plage
+MODES = [MODE_RUN, MODE_STANDBY, MODE_OFF]
 
 # Statuts du poêle (firmware ESP32)
 STATUS_OFF = "Off"

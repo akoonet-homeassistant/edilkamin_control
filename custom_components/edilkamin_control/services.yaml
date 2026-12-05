@@ -34,7 +34,7 @@ add_profile:
       selector:
         select:
           translation_key: mode
-          options: ["run", "standby"]
+          options: ["run", "standby", "off"]
     power:
       example: "Auto"
       selector:

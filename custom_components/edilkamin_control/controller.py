@@ -87,6 +87,7 @@ from .const import (
     K_START,
     MANUAL_RESET_FIELDS,
     MAX_PROFILES,
+    MODE_OFF,
     MODE_RUN,
     MODE_STANDBY,
     SCHEDULE_DEBOUNCE,
@@ -280,7 +281,7 @@ class EdilkaminController:
         days = sorted({int(d) for d in (p.get(F_DAYS) or ALL_DAYS) if 0 <= int(d) <= HOLIDAY})
         p[F_DAYS] = days or list(ALL_DAYS)
         p[F_SETPOINT] = round(float(p.get(F_SETPOINT, 20)) * 2) / 2
-        if p.get(F_MODE) not in (MODE_RUN, MODE_STANDBY):
+        if p.get(F_MODE) not in (MODE_RUN, MODE_STANDBY, MODE_OFF):
             p[F_MODE] = MODE_STANDBY if str(p.get(F_MODE, "")).lower().startswith("stand") else MODE_RUN
         p.setdefault(F_ACTIVE, True)
         p.setdefault(F_RELAX, False)
@@ -309,6 +310,16 @@ class EdilkaminController:
         i = self.index_of(pid)
         return None if i is None else self.profiles[i]
 
+
+    def runs(self, pid: str | None) -> bool:
+        """Programmation qui fait chauffer : existe et n'est pas en mode Arrêt."""
+        p = self.by_id(pid)
+        return p is not None and p.get(F_MODE) != MODE_OFF
+
+    def run_profile(self) -> dict | None:
+        """Programmation en cours si elle fait chauffer (None hors programmation ou en mode Arrêt)."""
+        c = self.state["current"]
+        return self.by_id(c) if self.runs(c) else None
     def by_number(self, n: int) -> dict | None:
         return self.profiles[n - 1] if 1 <= n <= len(self.profiles) else None
 
@@ -588,7 +599,8 @@ class EdilkaminController:
         subst = bool(np and not forced and np.get(F_ABSENT) and self.by_id(np[F_ABSENT]) and not self.occupied)
         c = np[F_ABSENT] if subst else n
         cp = self.by_id(c)
-        on_c, on_p = cp is not None, prec is not None
+        # Poêle allumé par la programmation : une programmation en mode Arrêt compte comme hors programmation
+        on_c, on_p = self.runs(c), self.runs(prec)
         cons = float(cp[F_SETPOINT]) if cp else 19.0
         edit_cible = kind == K_EDIT and edit is not None and edit[0] in (c, n)
         mode_p = cp[F_MODE] if cp else MODE_STANDBY
@@ -721,7 +733,7 @@ class EdilkaminController:
         if not st["planning"] or st["manual"] or st["window"] or not self.esp_available():
             return
         async with self._lock:
-            cp = self.by_id(st["current"])
+            cp = self.run_profile()
             if cp is None or self.status() != STATUS_OFF:
                 return
             cons = float(self.climate_attr("temperature") or cp[F_SETPOINT])
@@ -761,10 +773,11 @@ class EdilkaminController:
             manuel = st["manual"]
             clim = self.ent(CONF_CLIMATE)
             transition = (dt_util.utcnow() - self.current_changed).total_seconds() < 330
-            if cp is None:
+            if cp is None or cp[F_MODE] == MODE_OFF:
                 if not manuel and transition and status not in (STATUS_OFF, *STATUS_STOPPING):
                     await self._svc("climate", "set_hvac_mode", {"entity_id": clim, "hvac_mode": "off"})
-                    self._log(f"Vérification : extinction hors programmation renvoyée (statut {status})")
+                    quoi = f"{cp[F_NAME]} (Arrêt)" if cp else "hors programmation"
+                    self._log(f"Vérification : extinction {quoi} renvoyée (statut {status})")
                 return
             cons = float(cp[F_SETPOINT])
             t_amb = self.climate_attr("current_temperature")
@@ -870,7 +883,7 @@ class EdilkaminController:
 
     def _manual_setpoint(self, t: float) -> None:
         """Consigne demandée par un utilisateur, différente de la programmation en cours : dérogation."""
-        cp = self.by_id(self.state["current"])
+        cp = self.run_profile()
         if not self._active_control() or cp is None or abs(t - float(cp[F_SETPOINT])) <= 0.05:
             return
         if not self.state["override"]:
@@ -881,7 +894,7 @@ class EdilkaminController:
 
     def _manual_request(self, what: str, value: Any) -> None:
         st = self.state
-        cp = self.by_id(st["current"])
+        cp = self.run_profile()
         if not self._active_control() or st["manual"] or cp is None or value is None:
             return
         if what != "marche" and value == self._expected(what, cp, value):
@@ -1049,7 +1062,7 @@ class EdilkaminController:
         st = self.state
         if not st["planning"] or st["manual"]:
             return
-        cp = self.by_id(st["current"])
+        cp = self.run_profile()
         if cp is None or not cp.get(F_POWER) or self.climate_attr("preset_mode") == cp[F_POWER]:
             return
         async with self._lock:
@@ -1076,7 +1089,7 @@ class EdilkaminController:
         if old.state in STATUS_UNAVAILABLE or new.state in STATUS_UNAVAILABLE:
             return
         t = new.attributes.get("temperature")
-        cp = self.by_id(self.state["current"])
+        cp = self.run_profile()
         if t is None or cp is None:
             return
         if abs(float(t) - float(cp[F_SETPOINT])) <= 0.05:
@@ -1104,7 +1117,7 @@ class EdilkaminController:
         st = self.state
         if not self._active_control() or st["manual"]:
             return
-        cp = self.by_id(st["current"])
+        cp = self.run_profile()
         if cp is None:
             return
         if old.state in STATUS_UNAVAILABLE or new.state in STATUS_UNAVAILABLE:
@@ -1444,7 +1457,8 @@ class EdilkaminController:
         for p in self.profiles[: (5 if fmt == "v1" else MAX_PROFILES)]:
             pw = str(p[F_POWER])
             item = {
-                "a": 1 if p[F_ACTIVE] else 0, "d": to_minutes(p[F_START]), "f": to_minutes(p[F_END]),
+                # Le firmware ne connaît pas le mode Arrêt : programmation non envoyée (désactivée)
+                "a": 1 if p[F_ACTIVE] and p[F_MODE] != MODE_OFF else 0, "d": to_minutes(p[F_START]), "f": to_minutes(p[F_END]),
                 "c": int(round(float(p[F_SETPOINT]) * 10)), "m": 1 if p[F_MODE] == MODE_STANDBY else 0,
                 "pu": int(pw[-1]) if pw.startswith("Man. P") and pw[-1].isdigit() else 0,
                 "v1": self._pct(p[F_FAN1], 6), "v2": self._pct(p.get(F_FAN2), 6, 0),

@@ -114,7 +114,8 @@
     "mode": {
       "options": {
         "run": "Run",
-        "standby": "Standby"
+        "standby": "Standby",
+        "off": "Off"
       }
     }
   },
@@ -147,7 +148,8 @@
         "name": "{profile} mode",
         "state": {
           "run": "Run",
-          "standby": "Standby"
+          "standby": "Standby",
+          "off": "Off"
         }
       },
       "profile_power": {
@@ -271,7 +273,7 @@
         },
         "mode": {
           "name": "Mode",
-          "description": "Run or Standby."
+          "description": "Run, Standby or Off (stove switched off during the slot)."
         },
         "power": {
           "name": "Power",

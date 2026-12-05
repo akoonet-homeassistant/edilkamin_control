@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.11.25";
+const ECC_VERSION = "2026.12.1";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -28,7 +28,7 @@ const ECC_I18N = {
     next_slot: "la prochaine plage", relax_txt: "silence (Relax) gardé jusqu’à minuit",
     win_cut: "Fenêtre ouverte : poêle coupé", win_closed: "Fenêtres fermées : poêle coupé", win_wait: "Fenêtre ouverte", win_cut_at: "coupure du poêle à", win_resume_close: "la programmation reprendra à la fermeture",
     win_resume_at: "reprise de la programmation à", give_back: "Rendre la main", cancel: "Annuler",
-    profile: "Profil", mode_run: "Marche", mode_standby: "Stand-by", all_day: "toute la journée",
+    profile: "Profil", mode_run: "Marche", mode_standby: "Stand-by", mode_off: "Arrêt", mode: "Mode", off_txt: "Poêle éteint pendant la plage", all_day: "toute la journée",
     tracking: "Suivi", last24: "24 dernières heures", ignitions: "Allumages",
     alarm_now: "Alarme en cours", none: "Aucune", alarm_title: "10 dernières alarmes", alarm_start: "Début", alarm_end: "Fin",
     no_alarm: "Aucune alarme enregistrée depuis l’installation de l’historique des alarmes.", alarm_unknown: "Alarme", fold_until: "jusqu’à", next_change: "prochain changement à", no_current: "Aucune programmation en cours", pellets: "Granulés", pellets_ok: "OK", pellets_low: "Réserve",
@@ -65,7 +65,7 @@ const ECC_I18N = {
     next_slot: "the next slot", relax_txt: "silent mode (Relax) kept until midnight",
     win_cut: "Window open: stove off", win_closed: "Windows closed: stove off", win_wait: "Window open", win_cut_at: "stove turned off at", win_resume_close: "the schedule resumes once closed",
     win_resume_at: "schedule resumes at", give_back: "Give back", cancel: "Cancel",
-    profile: "Profile", mode_run: "Run", mode_standby: "Standby", all_day: "all day",
+    profile: "Profile", mode_run: "Run", mode_standby: "Standby", mode_off: "Off", mode: "Mode", off_txt: "Stove off during the slot", all_day: "all day",
     tracking: "Tracking", last24: "Last 24 hours", ignitions: "Ignitions",
     alarm_now: "Current alarm", none: "None", alarm_title: "Last 10 alarms", alarm_start: "Start", alarm_end: "End",
     no_alarm: "No alarm recorded since the alarm history was installed.", alarm_unknown: "Alarm", fold_until: "until", next_change: "next change at", no_current: "No schedule running", pellets: "Pellets", pellets_ok: "OK", pellets_low: "Low",
@@ -131,6 +131,9 @@ const ECC_PLANNER_KEYS = {
 const ECC_PROFILE_KEYS = ["profile_active", "profile_start", "profile_end", "profile_setpoint", "profile_mode", "profile_name",
   "profile_power", "profile_fan1", "profile_fan2", "profile_relax", "profile_absent"];
 const eccIsSb = (m) => /^stand/i.test(String(m || ""));
+// Mode d'une programmation : run (Marche), standby (Stand-by) ou off (Arrêt : poêle éteint pendant la plage)
+const eccMode = (m) => (String(m || "") === "off" ? "off" : eccIsSb(m ?? "standby") ? "standby" : "run");
+const ECC_MODES = ["run", "standby", "off"];
 // Services de l'intégration utilisés par la carte
 const ECC_DOMAIN = "edilkamin_control";
 
@@ -701,17 +704,18 @@ class EdilkaminControlCard extends HTMLElement {
     const days = st(p.active)?.attributes?.days;
     const isCur = this._curN() === p.n;
     const hours = d && d === f ? this._t("all_day") : `${d} → ${f}`;
-    const tags = this._tags(this._vals(p.n), p.n);
+    const vv = this._vals(p.n), off = vv?.mode === "off";
+    const tags = this._tags(vv, p.n);
     return `
     <div class="pwrap ${isCur ? "cur" : ""}">
     <div class="prof ${active ? "" : "dis"}">
       <button class="sw ${active ? "on" : ""}" data-act="toggle" data-entity="${eccE(p.active)}" title="${eccE(name)}"><span></span></button>
       <div class="pn" data-act="page" data-page="${p.n}"><b>${eccE(name)}</b><span>${eccE(hours)} · ${eccE(this._days(days))}</span>${tags}</div>
-      <div class="pc">
+      ${off ? `<div class="pc poff"><ha-icon icon="mdi:power"></ha-icon><span>${this._t("mode_off")}</span></div>` : `<div class="pc">
         <button class="round sm" data-act="num-" data-entity="${eccE(p.setpoint)}"><ha-icon icon="mdi:minus"></ha-icon></button>
         <span>${this._fmt(sp)}°</span>
         <button class="round sm" data-act="num+" data-entity="${eccE(p.setpoint)}"><ha-icon icon="mdi:plus"></ha-icon></button>
-      </div>
+      </div>`}
     </div>
     </div>`;
   }
@@ -726,7 +730,7 @@ class EdilkaminControlCard extends HTMLElement {
     return {
       p, name: st("name")?.state || `${this._t("profile")} ${n}`, start: (st("start")?.state || "").slice(0, 5), end: (st("end")?.state || "").slice(0, 5),
       days: Array.isArray(days) && days.length ? days : [0, 1, 2, 3, 4, 5, 6], setpoint: Number(st("setpoint")?.state),
-      mode: eccIsSb(st("mode")?.state ?? "standby") ? "standby" : "run", absent: st("absent")?.state, power: st("power")?.state, fan1: st("fan1")?.state, fan2: st("fan2")?.state,
+      mode: eccMode(st("mode")?.state), absent: st("absent")?.state, power: st("power")?.state, fan1: st("fan1")?.state, fan2: st("fan2")?.state,
       relax: st("relax")?.state === "on", active: st("active")?.state === "on",
       opts: { power: st("power")?.attributes?.options, fan1: st("fan1")?.attributes?.options, fan2: st("fan2")?.attributes?.options, absent: st("absent")?.attributes?.options },
     };
@@ -760,7 +764,7 @@ class EdilkaminControlCard extends HTMLElement {
         const isCur = this._curN() === p.n;
         return `<div class="mrow ${v.active ? "" : "dis"} ${isCur ? "cur" : ""}">
           <button class="sw ${v.active ? "on" : ""}" data-act="toggle" data-entity="${eccE(p.active)}"><span></span></button>
-          <div class="pn" data-act="page" data-page="${p.n}"><b>${eccE(v.name)}</b><span>${v.start === v.end ? this._t("all_day") : eccE(v.start + " → " + v.end)} · ${eccE(this._days(v.days))} · ${this._fmt(v.setpoint)} °C</span>${this._tags(v, p.n)}</div>
+          <div class="pn" data-act="page" data-page="${p.n}"><b>${eccE(v.name)}</b><span>${v.start === v.end ? this._t("all_day") : eccE(v.start + " → " + v.end)} · ${eccE(this._days(v.days))}${v.mode === "off" ? "" : ` · ${this._fmt(v.setpoint)} °C`}</span>${this._tags(v, p.n)}</div>
           <div class="ord">
             <button class="round xs" data-act="move" data-n="${p.n}" data-val="-1" title="${this._t("move_up")}" ${p.n === 1 ? "disabled" : ""}><ha-icon icon="mdi:chevron-up"></ha-icon></button>
             <button class="round xs" data-act="move" data-n="${p.n}" data-val="1" title="${this._t("move_down")}" ${p.n === this._resolved.profiles.length ? "disabled" : ""}><ha-icon icon="mdi:chevron-down"></ha-icon></button>
@@ -780,7 +784,8 @@ class EdilkaminControlCard extends HTMLElement {
     const dd = (f, label, disp) => (v[f] == null || !o[f] ? "" :
       `<label class="dd"><small>${eccE(label)}</small><span>${eccE(disp ? disp(v[f]) : v[f])}</span><ha-icon icon="mdi:chevron-down"></ha-icon>
         <select data-f="${f}" data-n="${n}">${o[f].map((x) => `<option value="${eccE(x)}" ${x === v[f] ? "selected" : ""}>${eccE(disp ? disp(x) : x)}</option>`).join("")}</select></label>`);
-    const sb = v.mode === "standby";
+    const off = v.mode === "off";
+    const modes = n === "new" ? ECC_MODES : ECC_MODES.filter((m) => (this._hass.states[v.p?.mode]?.attributes?.options || ECC_MODES).map(eccMode).includes(m));
     const delConf = this._confirm === "del" + n;
     return `<div class="mhead"><button class="round" data-act="page" data-page="list"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
         <b>${n === "new" ? this._t("new_schedule") : eccE(v.name)}</b>${close}</div>
@@ -789,7 +794,7 @@ class EdilkaminControlCard extends HTMLElement {
         <div class="frow">
           ${this._timeStepper(n, "start", this._t("start"), v.start)}
           ${this._timeStepper(n, "end", this._t("end"), v.end)}
-          <div class="fld"><small>${this._t("setpoint")}</small><div class="pc">
+          <div class="fld ${off ? "dim" : ""}"><small>${this._t("setpoint")}</small><div class="pc">
             <button class="round sm" data-act="fsp" data-n="${n}" data-val="-"><ha-icon icon="mdi:minus"></ha-icon></button>
             <span>${this._fmt(v.setpoint)}°</span>
             <button class="round sm" data-act="fsp" data-n="${n}" data-val="+"><ha-icon icon="mdi:plus"></ha-icon></button></div></div>
@@ -802,14 +807,16 @@ class EdilkaminControlCard extends HTMLElement {
           return `<div class="daysel hol"><button class="${on ? "on" : ""}" ${ok || on ? "" : "disabled"} data-act="day" data-n="${n}" data-d="7"><ha-icon icon="mdi:calendar-star"></ha-icon>${this._t("holidays")}</button></div>
             <div class="hint">${ok ? (on ? this._t("hol_info") : "") : this._t("hol_hint")}</div>`;
         })()}
-        <div class="dd3 ${o.fan2 && v.fan2 != null ? "" : "two"}">
+        <div class="fld"><small>${this._t("mode")}</small><div class="seg mseg">${modes.map((m) =>
+          `<button class="${v.mode === m ? "on" : ""}" data-act="fmode" data-n="${n}" data-v="${m}"><ha-icon icon="${m === "off" ? "mdi:power" : m === "standby" ? "mdi:sleep" : "mdi:fire"}"></ha-icon>${this._t("mode_" + m)}</button>`).join("")}</div>
+          ${off ? `<div class="hint">${this._t("off_txt")}</div>` : ""}</div>
+        <div class="dd3 ${o.fan2 && v.fan2 != null ? "" : "two"} ${off ? "dim" : ""}">
           ${dd("power", this._t("power"), (x) => (x === "Auto" ? "Auto" : String(x).replace("Man. ", "")))}
           ${dd("fan1", this._t("fan1s"))}
           ${dd("fan2", this._t("fan2s"))}
         </div>
         ${n !== "new" && o.absent && v.absent != null ? `<div class="dd1">${dd("absent", this._t("if_away"))}</div>` : ""}
-        <div class="row2">
-          <button class="btn ${sb ? "act" : ""}" data-act="fbool" data-f="mode" data-n="${n}"><ha-icon icon="mdi:sleep"></ha-icon><span>${this._t("standby")}</span><span class="dot ${sb ? "on" : ""}"></span></button>
+        <div class="row2 one ${off ? "dim" : ""}">
           <button class="btn ${v.relax ? "act" : ""}" data-act="fbool" data-f="relax" data-n="${n}"><ha-icon icon="mdi:volume-off"></ha-icon><span>${this._t("silence")}</span><span class="dot ${v.relax ? "on" : ""}"></span></button>
         </div>
         ${n === "new"
@@ -871,7 +878,7 @@ class EdilkaminControlCard extends HTMLElement {
       v.fan1 != null ? t("fan1", "V1 " + v.fan1) : "",
       v.fan2 != null ? t("fan2", "V2 " + v.fan2) : "",
     ].join("");
-    const sb = v.mode === "standby";
+    const sb = v.mode === "standby", off = v.mode === "off";
     // Si absent (présence configurée) : programmation appliquée à la place quand la maison est vide
     let away = "";
     if (v.absent != null && v.opts?.absent) {
@@ -879,7 +886,10 @@ class EdilkaminControlCard extends HTMLElement {
       const lbl = none ? this._t("away_same") : String(v.absent).replace(/^P\d+\s*·\s*/, "");
       away = t("absent", `${this._t("if_away")} : ${lbl}`, none ? "off" : "away");
     }
-    const l2 = t("mode", sb ? this._t("standby") : this._t("mode_run"), sb ? "sb" : "run") + t("relax", this._t("silence"), v.relax ? "rx" : "off") + away;
+    const mt = t("mode", off ? this._t("mode_off") : sb ? this._t("standby") : this._t("mode_run"), off ? "stop" : sb ? "sb" : "run");
+    // Mode Arrêt : puissance, ventilations et silence ne servent pas, seuls le mode et « Si absent » restent
+    if (off) return `<div class="tags">${mt}${away}</div>`;
+    const l2 = mt + t("relax", this._t("silence"), v.relax ? "rx" : "off") + away;
     return `<div class="tags">${l1}</div><div class="tags">${l2}</div>`;
   }
 
@@ -895,8 +905,8 @@ class EdilkaminControlCard extends HTMLElement {
       case "days": this._call(ECC_DOMAIN, "set_profile_days", { profile: n, days: value }); break;
       case "relax": this._call("switch", value ? "turn_on" : "turn_off", { entity_id: p.relax }); break;
       case "mode": {
-        const opts = this._hass.states[p.mode]?.attributes?.options || ["run", "standby"];
-        const opt = opts.find((o) => eccIsSb(o) === (value === "standby")) || value;
+        const opts = this._hass.states[p.mode]?.attributes?.options || ECC_MODES;
+        const opt = opts.find((o) => eccMode(o) === value) || value;
         this._call("select", "select_option", { entity_id: p.mode, option: opt });
         break;
       }
@@ -1180,10 +1190,21 @@ class EdilkaminControlCard extends HTMLElement {
       }
       case "tag": {
         const n = Number(el.dataset.n), f = el.dataset.f, v = this._vals(n);
-        if (f === "mode") { this._setField(n, "mode", v.mode === "standby" ? "run" : "standby"); break; }
+        if (f === "mode") {
+          // Marche → Stand-by → Arrêt (si l'intégration le propose) → Marche
+          const opts = (this._hass.states[v.p?.mode]?.attributes?.options || ECC_MODES).map(eccMode);
+          const cyc = ECC_MODES.filter((m) => opts.includes(m));
+          this._setField(n, "mode", cyc[(cyc.indexOf(v.mode) + 1) % cyc.length]);
+          break;
+        }
         if (f === "relax") { this._setField(n, "relax", !v.relax); break; }
         const o = Object.assign(this._defOpts(), Object.fromEntries(Object.entries(v.opts || {}).filter(([, x]) => x)))[f] || [];
         if (o.length) this._setField(n, f, o[(o.indexOf(v[f]) + 1) % o.length]);
+        break;
+      }
+      case "fmode": {
+        const n = el.dataset.n === "new" ? "new" : Number(el.dataset.n);
+        this._setField(n, "mode", el.dataset.v);
         break;
       }
       case "fbool": {
@@ -1330,6 +1351,12 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .tag:active { transform: scale(.94); }
 .tag.sb { background: rgba(255,171,64,.20); color: #e08a00; }
 .tag.run { background: rgba(240,107,33,.16); color: var(--ecc-accent); }
+.tag.stop { background: rgba(97,97,97,.16); color: var(--primary-text-color); }
+.pc.poff { gap: 6px; color: var(--secondary-text-color); --mdc-icon-size: 20px; }
+.pc.poff span { color: var(--secondary-text-color); font-size: 16px; font-weight: 600; min-width: 0; }
+.dim { opacity: .35; pointer-events: none; }
+.mseg { margin-top: 4px; }
+.mseg button { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 0; font-size: 13px; --mdc-icon-size: 17px; }
 .tag.rx { background: rgba(46,165,95,.16); color: #2ea55f; }
 .tag.off { background: rgba(127,127,127,.10); color: var(--secondary-text-color); opacity: .55; }
 .tag.away { background: rgba(66,133,244,.16); color: #3b78e7; }
@@ -1382,6 +1409,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .daysel.hol ha-icon { --mdc-icon-size: 16px; }
 .daysel.hol button:disabled { opacity: .45; }
 .pedit .row2 { margin-top: 0; }
+.row2.one { grid-template-columns: 1fr; }
 .pfoot { display: flex; justify-content: space-between; align-items: center; }
 .del { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #e53935; padding: 4px 8px; border-radius: 14px; }
 .del.confirm { background: rgba(229,57,53,.15); }

@@ -114,7 +114,8 @@
     "mode": {
       "options": {
         "run": "Marche",
-        "standby": "Stand-by"
+        "standby": "Stand-by",
+        "off": "Arrêt"
       }
     }
   },
@@ -147,7 +148,8 @@
         "name": "{profile} mode",
         "state": {
           "run": "Marche",
-          "standby": "Stand-by"
+          "standby": "Stand-by",
+          "off": "Arrêt"
         }
       },
       "profile_power": {
@@ -271,7 +273,7 @@
         },
         "mode": {
           "name": "Mode",
-          "description": "Marche ou Stand-by."
+          "description": "Marche, Stand-by ou Arrêt (poêle éteint pendant la plage)."
         },
         "power": {
           "name": "Puissance",
