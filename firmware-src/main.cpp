@@ -94,6 +94,7 @@ const long bleOnTime = 1000 * 30;          // 30 sec (plafond : le cycle se term
 const long bleOffTime = 1000 * 120;        // 2 min
 // 2026.11.7 : lectures plus rapprochees pendant les phases de transition
 // (allumage, prechauffage, extinction) et relecture 15 s apres un ordre
+// 2026.12.1 : planning de secours, mode Arret d'une plage ("m":2) = poele eteint pendant la plage
 const long bleOffTimeTransition = 1000 * 30; // 30 s
 const unsigned long quickReadDelay = 1000UL * 15;
 bool stoveTransition = false;
@@ -497,7 +498,7 @@ struct schedSlot {
   bool active;
   uint16_t start, end; // minutes depuis minuit
   uint16_t consX10;    // consigne x 10
-  uint8_t standby;     // 1 = Stand-by, 0 = Marche
+  uint8_t standby;     // 1 = Stand-by, 0 = Marche, 2 = Arret (2026.12.1 : poele eteint pendant la plage)
   uint8_t power;       // 0 = Auto, 1-5
   uint8_t fan1;        // 1-5, 6 = Auto
   uint8_t fan2;        // 0 = Arret, 1-5, 6 = Auto
@@ -543,7 +544,7 @@ bool parseSchedule(const char *json, size_t len) {
     t.relax = o["r"] | 0;
     t.days = o["j"] | 127;
     if (t.start >= 1440 || t.end >= 1440 || t.consX10 < 50 || t.consX10 > 400 ||
-        t.power > 5 || t.fan1 < 1 || t.fan1 > 6 || t.fan2 > 6 || t.relax > 1 ||
+        t.standby > 2 || t.power > 5 || t.fan1 < 1 || t.fan1 > 6 || t.fan2 > 6 || t.relax > 1 ||
         t.days == 0 || t.days > 127)
       return false;
     n++;
@@ -626,6 +627,15 @@ void applyProfile(int8_t p) {
     return;
   }
   const schedSlot &s = sched[p];
+  // 2026.12.1 : plage en mode Arret = poele eteint au debut de la plage, rien d'autre n'est envoye
+  if (s.standby == 2) {
+    memcpy(c, h.setOnOff, 6);
+    c[5] = 0;
+    queueBtCommand(Helper::SET_ON_OFF, c);
+    snprintf(dbg, sizeof(dbg), "secours: profil %d en arret, extinction", p + 1);
+    statePublish("edilkamin/322707E4/debug/state", dbg);
+    return;
+  }
   memcpy(c, h.setRelaxStatus, 6);
   c[4] = c[5] = s.relax ? 1 : 0;
   queueBtCommand(Helper::SET_RELAX_STATUS, c);
@@ -1346,7 +1356,7 @@ const sc=d.sched||[];
 document.getElementById("schedinfo").textContent=!d.sched_loaded?"Aucun planning reçu de Home Assistant.":
  d.sched_fallback?"Actif : Home Assistant est absent, l'ESP32 applique ces plages.":"En veille : Home Assistant pilote le poêle. Ces plages servent seulement s'il est absent plus de 5 min.";
 document.getElementById("sched").innerHTML=sc.map((p,i)=>{const cur=d.sched_fallback&&d.sched_current===i;
- const det=p.m?"Stand-by":"Marche";
+ const det=p.m===2?"Arrêt":p.m?"Stand-by":"Marche";
  return `<tr class="slot${p.a?"":" off"}${cur?" cur":""}"><td>Plage ${i+1}${cur?" ●":""}<div class="det">${E(p.a?hm(p.d)+" → "+hm(p.f):"désactivée")}</div></td><td>${E(deg(p.c/10))}<div class="det">${E(jours(p.j)+" · "+det+" · "+(p.pu?"P"+p.pu:"Puissance auto")+" · Vent. "+ven(p.v1)+" / "+ven(p.v2)+(p.r?" · Silence":""))}</div></td></tr>`}).join("");
 document.getElementById("ver").textContent="Firmware "+(d.version||"");
 document.getElementById("maj").textContent="Mis à jour à "+new Date().toLocaleTimeString("fr-FR");

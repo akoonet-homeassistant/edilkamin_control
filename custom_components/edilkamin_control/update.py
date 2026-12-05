@@ -61,6 +61,7 @@ class FirmwareUpdate(EdilkaminEntity, UpdateEntity):
                 self._ota = json.loads(msg.payload)
             except (TypeError, ValueError):
                 return
+            self.ctl.set_esp_version(self._ota.get("version"))
             self.async_write_ha_state()
 
         self.async_on_remove(await mqtt.async_subscribe(self.hass, f"{self.base}/ota/state", _on_state))

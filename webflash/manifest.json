@@ -1,6 +1,6 @@
 {
   "name": "Edilkamin Control ESP32",
-  "version": "2026.11.7",
+  "version": "2026.12.1",
   "new_install_prompt_erase": true,
   "builds": [
     {

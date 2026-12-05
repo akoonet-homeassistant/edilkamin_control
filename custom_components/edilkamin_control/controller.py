@@ -162,6 +162,9 @@ def profile_matches(profile: dict, now: datetime, day_in: Callable[[list[int], d
     return False
 
 
+ESP_OFF_VERSION = (2026, 12, 1)  # firmware qui connaît le mode Arrêt ("m": 2)
+
+
 class EdilkaminController:
     """État et logique d'une entrée Edilkamin Control."""
 
@@ -191,6 +194,7 @@ class EdilkaminController:
         self.window_cut_at: datetime | None = None
         self.window_resume_at: datetime | None = None
         self.esp_back_at: datetime | None = None
+        self.esp_version: str | None = None  # version du firmware de l'ESP32 (sujet ota/state)
         self._sched_unsub = None
         self._save_unsub = None
         self.last_apply: datetime | None = None
@@ -1451,15 +1455,31 @@ class EdilkaminController:
                 return auto
         return off if off is not None else auto
 
+    def esp_supports_off(self) -> bool:
+        """Firmware de l'ESP32 qui connaît le mode Arrêt dans le planning de secours (2026.12.1 ou plus récent)."""
+        try:
+            return tuple(int(x) for x in str(self.esp_version).split(".")) >= ESP_OFF_VERSION
+        except ValueError:
+            return False
+
+    def set_esp_version(self, version: str | None) -> None:
+        """Version lue sur l'ESP32 : planning de secours renvoyé si la prise en charge du mode Arrêt change."""
+        before = self.esp_supports_off()
+        self.esp_version = version
+        if self.esp_supports_off() != before and any(p[F_MODE] == MODE_OFF for p in self.profiles):
+            self.schedule_publish(0)
+
     def schedule_payload(self) -> dict:
         fmt = self.cfg.get(CONF_SCHEDULE_FORMAT, "v2")
+        off_ok = fmt != "v1" and self.esp_supports_off()
         out = []
         for p in self.profiles[: (5 if fmt == "v1" else MAX_PROFILES)]:
             pw = str(p[F_POWER])
             item = {
-                # Le firmware ne connaît pas le mode Arrêt : programmation non envoyée (désactivée)
-                "a": 1 if p[F_ACTIVE] and p[F_MODE] != MODE_OFF else 0, "d": to_minutes(p[F_START]), "f": to_minutes(p[F_END]),
-                "c": int(round(float(p[F_SETPOINT]) * 10)), "m": 1 if p[F_MODE] == MODE_STANDBY else 0,
+                # Mode Arrêt : "m": 2 pour un firmware qui le connaît (2026.12.1 ou plus récent) ;
+                # pour un firmware plus ancien (qui le prendrait pour du Stand-by), programmation désactivée
+                "a": 1 if p[F_ACTIVE] and (p[F_MODE] != MODE_OFF or off_ok) else 0, "d": to_minutes(p[F_START]), "f": to_minutes(p[F_END]),
+                "c": int(round(float(p[F_SETPOINT]) * 10)), "m": 2 if p[F_MODE] == MODE_OFF else 1 if p[F_MODE] == MODE_STANDBY else 0,
                 "pu": int(pw[-1]) if pw.startswith("Man. P") and pw[-1].isdigit() else 0,
                 "v1": self._pct(p[F_FAN1], 6), "v2": self._pct(p.get(F_FAN2), 6, 0),
             }

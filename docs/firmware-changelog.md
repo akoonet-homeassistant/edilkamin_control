@@ -6,6 +6,11 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 
 *English version below.*
 
+## 2026.12.1
+- **Planning de secours : mode Arrêt.** Une plage en mode Arrêt (programmations en Arrêt d'Edilkamin Control 2026.12.1) éteint le poêle au début de la plage quand l'ESP32 applique le planning de secours (Home Assistant absent). Rallumé à la main, le poêle reste allumé jusqu'à la plage suivante.
+- La page web affiche « Arrêt » pour ces plages.
+- Avec un firmware plus ancien, l'intégration n'envoie pas les plages en Arrêt (elles seraient prises pour du Stand-by).
+
 ## 2026.11.7
 - Le poêle est relu **15 s après chaque ordre** (Home Assistant ou page web) : allumage, arrêt ou consigne sont confirmés sans attendre la lecture suivante.
 - Pendant l'allumage, le préchauffage et l'extinction, l'ESP32 relit le poêle **toutes les 30 s** au lieu de 2 min, puis revient au rythme normal. L'occupation du Bluetooth augmente seulement pendant ces phases.
@@ -46,6 +51,11 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 Version history of the Edilkamin Control ESP32 firmware. Install it from the [install page](https://akoonet-homeassistant.github.io/edilkamin_control/webflash/) or, since 2026.11.2, remotely from Home Assistant (**Settings → Updates → ESP32 firmware**).
 
 These versions are not GitHub releases: the repository releases are the integration's (HACS).
+
+## 2026.12.1
+- **Backup schedule: Off mode.** A slot in Off mode (Off schedules of Edilkamin Control 2026.12.1) switches the stove off at the start of the slot when the ESP32 applies the backup schedule (Home Assistant away). Lit by hand, the stove stays on until the next slot.
+- The web page shows “Arrêt” (Off) for these slots.
+- With an older firmware, the integration does not send Off slots (they would be taken for Standby).
 
 ## 2026.11.7
 - The stove is read again **15 s after each command** (Home Assistant or web page): on, off or setpoint are confirmed without waiting for the next read.
