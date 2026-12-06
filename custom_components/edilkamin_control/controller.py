@@ -207,6 +207,7 @@ class EdilkaminController:
         self.pellet_stock: str | None = None
         self.pellet_consumed: str | None = None
         self._fill_logged: float | None = None  # sac daté du passé envoyé à Suivi Stock Pellet : hausse attendue
+        self._fill_lock = asyncio.Lock()  # un remplissage à la fois (appuis répétés pendant la lecture de l'historique)
 
     # ------------------------------------------------------------------ configuration
     @property
@@ -1634,7 +1635,7 @@ class EdilkaminController:
         # État d'avant le remplissage, pour pouvoir l'annuler (appui par erreur)
         r["undo"] = {"hours": h, "durations": list(r.get("durations") or []), "last_load": r.get("last_load"),
                      "alerted": bool(r.get("alerted")), "load": None if load_kg is None else round(load_kg, 1),
-                     "at": dt_util.utcnow().isoformat()}
+                     "at": dt_util.utcnow().isoformat(), "filled_at": r.get("filled_at")}
         r["filled_at"] = dt_util.utcnow().isoformat()
         if h > 0.5:
             r["durations"] = ([round(h, 1)] + list(r.get("durations") or []))[:10]
@@ -1669,6 +1670,13 @@ class EdilkaminController:
         return total
 
     async def async_fill_at(self, at: datetime | None = None, log_stock: bool = False) -> None:
+        """Remplissages traités l'un après l'autre : un second appui identique est refusé (heure déjà comptée)."""
+        if self._fill_lock.locked():
+            raise HomeAssistantError("Remplissage déjà en cours d'enregistrement.")
+        async with self._fill_lock:
+            await self._fill_at(at, log_stock)
+
+    async def _fill_at(self, at: datetime | None = None, log_stock: bool = False) -> None:
         """« Réservoir rempli » à une heure donnée (sac versé plus tôt) : le compteur repart de cette heure-là.
 
         La chauffe faite depuis est relue dans l'historique ; la chauffe d'avant devient la durée du réservoir
@@ -1710,7 +1718,7 @@ class EdilkaminController:
         self._fill_logged = None
         r["undo"] = {"hours": h_at, "durations": list(r.get("durations") or []), "last_load": r.get("last_load"),
                      "alerted": bool(r.get("alerted")), "load": None if load is None else round(load, 1),
-                     "at": now.isoformat()}
+                     "at": now.isoformat(), "filled_at": r.get("filled_at")}
         if h_at > 0.5:
             r["durations"] = ([round(h_at, 1)] + list(r.get("durations") or []))[:10]
         # Compteur : chauffe depuis at ; la période en cours (since) est déjà comptée dans since_h
@@ -1726,6 +1734,22 @@ class EdilkaminController:
         self.async_save()
         self.notify()
 
+    def reservoir_set(self, hours: float | None = None, durations: list[float] | None = None) -> None:
+        """Correction manuelle du réservoir : chauffe depuis le remplissage et/ou durées des derniers réservoirs."""
+        r = self.reservoir
+        if hours is not None:
+            since = dt_util.parse_datetime(r["since"]) if r.get("since") else None
+            running = max(0.0, (dt_util.utcnow() - since).total_seconds()) / 3600 if since else 0.0
+            r["hours"] = max(0.0, float(hours) - running)
+            r["alerted"] = self.reservoir_low()
+        if durations is not None:
+            r["durations"] = [round(float(d), 1) for d in durations if float(d) > 0][:10]
+        r.pop("undo", None)
+        self._log(f"Réservoir corrigé : {self.reservoir_hours():.1f} h depuis le remplissage, durées "
+                  f"{', '.join(f'{d:.1f}' for d in r.get('durations') or [])} h.")
+        self.async_save()
+        self.notify()
+
     def reservoir_undo(self) -> bool:
         """Annule le dernier remplissage : heures de chauffe d'avant + chauffe depuis, durées d'avant."""
         r = self.reservoir
@@ -1737,6 +1761,8 @@ class EdilkaminController:
         r["hours"] = float(u.get("hours") or 0) + float(r.get("hours") or 0)
         r["durations"] = list(u.get("durations") or [])
         r["last_load"] = u.get("last_load")
+        if "filled_at" in u:
+            r["filled_at"] = u["filled_at"]
         r["alerted"] = bool(u.get("alerted")) or self.reservoir_low()  # pas de nouvelle alerte pour un seuil déjà dépassé
         self._log("Remplissage du réservoir annulé.")
         self.async_save()

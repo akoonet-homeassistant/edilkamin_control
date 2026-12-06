@@ -160,6 +160,9 @@ def _register_services(hass: HomeAssistant) -> None:
             return
         await ctl.async_fill_at(call.data.get("at"), bool(call.data.get("log_stock")))
 
+    async def set_reservoir(call: ServiceCall) -> None:
+        _controller(hass, call).reservoir_set(call.data.get("hours"), call.data.get("durations"))
+
     async def undo_reservoir_filled(call: ServiceCall) -> None:
         _controller(hass, call).reservoir_undo()
 
@@ -173,6 +176,9 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "reservoir_filled", reservoir_filled, SCHEMA_ENTRY.extend(
         {vol.Optional("at"): cv.datetime, vol.Optional("log_stock"): cv.boolean}))
     hass.services.async_register(DOMAIN, "undo_reservoir_filled", undo_reservoir_filled, SCHEMA_ENTRY)
+    hass.services.async_register(DOMAIN, "set_reservoir", set_reservoir, SCHEMA_ENTRY.extend({
+        vol.Optional("hours"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000)),
+        vol.Optional("durations"): vol.All(cv.ensure_list, [vol.All(vol.Coerce(float), vol.Range(min=0, max=200))], vol.Length(max=10))}))
     hass.services.async_register(DOMAIN, "publish_schedule", publish_schedule, SCHEMA_ENTRY)
 
 

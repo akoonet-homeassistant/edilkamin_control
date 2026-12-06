@@ -375,6 +375,24 @@
         }
       }
     },
+    "set_reservoir": {
+      "name": "Correct the hopper",
+      "description": "Corrects the hopper counter by hand (after an input mistake).",
+      "fields": {
+        "entry_id": {
+          "name": "Stove",
+          "description": "Edilkamin Control entry."
+        },
+        "hours": {
+          "name": "Burn time since refill",
+          "description": "Burn hours since the last refill (optional)."
+        },
+        "durations": {
+          "name": "Last hopper durations",
+          "description": "List of durations in hours, most recent first, 10 at most (optional)."
+        }
+      }
+    },
     "publish_schedule": {
       "name": "Send the fallback schedule",
       "description": "Publishes the fallback schedule to the ESP32 now.",

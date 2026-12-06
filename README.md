@@ -275,6 +275,7 @@ Les identifiants dépendent du nom de l'entrée (ici « Poêle »).
 | `edilkamin_control.move_profile` | Change la position d'une programmation (priorité) |
 | `edilkamin_control.reservoir_filled` | Remet le compteur du réservoir à zéro. `at` (facultatif) : heure du remplissage s'il a été fait plus tôt (10 jours au plus), le compteur repart de cette heure-là d'après l'historique ; `log_stock` : enregistre aussi le sac dans Suivi Stock Pellet |
 | `edilkamin_control.undo_reservoir_filled` | Annule le dernier remplissage (appui par erreur) : chauffe et durées des réservoirs d'avant, chauffe depuis conservée |
+| `edilkamin_control.set_reservoir` | Corrige le réservoir à la main : `hours` (chauffe depuis le remplissage) et/ou `durations` (durées des derniers réservoirs, la plus récente en premier, 10 au plus) |
 | `edilkamin_control.publish_schedule` | Envoie tout de suite le planning de secours |
 
 #### Planning de secours (MQTT)
@@ -556,6 +557,7 @@ The entity IDs depend on the entry name and on the Home Assistant language (show
 | `edilkamin_control.move_profile` | Changes the position of a schedule (priority) |
 | `edilkamin_control.reservoir_filled` | Resets the hopper counter. `at` (optional): refill time if it was done earlier (10 days at most), the counter restarts from that time using the history; `log_stock`: also logs the bag in Suivi Stock Pellet |
 | `edilkamin_control.undo_reservoir_filled` | Undoes the last refill (pressed by mistake): previous burn time and hopper durations, burn time since then kept |
+| `edilkamin_control.set_reservoir` | Corrects the hopper by hand: `hours` (burn time since refill) and/or `durations` (last hopper durations, most recent first, 10 at most) |
 | `edilkamin_control.publish_schedule` | Sends the fallback schedule now |
 
 #### Fallback schedule (MQTT)

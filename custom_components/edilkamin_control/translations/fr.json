@@ -375,6 +375,24 @@
         }
       }
     },
+    "set_reservoir": {
+      "name": "Corriger le réservoir",
+      "description": "Corrige le compteur du réservoir à la main (en cas d'erreur de saisie).",
+      "fields": {
+        "entry_id": {
+          "name": "Poêle",
+          "description": "Entrée Edilkamin Control."
+        },
+        "hours": {
+          "name": "Chauffe depuis le remplissage",
+          "description": "Heures de chauffe depuis le dernier remplissage (facultatif)."
+        },
+        "durations": {
+          "name": "Durées des derniers réservoirs",
+          "description": "Liste des durées en heures, la plus récente en premier, 10 au plus (facultatif)."
+        }
+      }
+    },
     "publish_schedule": {
       "name": "Envoyer le planning de secours",
       "description": "Publie tout de suite le planning de secours vers l'ESP32.",

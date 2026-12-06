@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.2";
+const ECC_VERSION = "2026.12.3";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -43,7 +43,7 @@ const ECC_I18N = {
     reservoir: "Réservoir de granulés", res_hours: "Chauffe depuis le remplissage", last_load: "Dernier chargement",
     last_res: "Durée du dernier réservoir", avg_res: "Durée moyenne d’un réservoir", res_auto: "Autonomie estimée du réservoir",
     alert_after: "Alerte après (0 = désactivée)", stove_reserve: "Réserve signalée par le poêle", stock_left: "Stock restant (Suivi Stock Pellet)",
-    stock_auto: "Autonomie du stock", filled: "Réservoir rempli", poured: "J’ai versé", bags: "sac(s)", confirm_fill: "Confirmer ?", poured_at: "Versé le", fill_ok: "Valider", fill_cancel: "Annuler", fill_hint: "Heure modifiable pour un sac versé plus tôt (10 jours au plus) : le compteur repart de cette heure-là.",
+    stock_auto: "Autonomie du stock", filled: "Réservoir rempli", poured: "J’ai versé", bags: "sac(s)", confirm_fill: "Confirmer ?", poured_at: "Versé le", fill_ok: "Valider", fill_sending: "Enregistrement…", fill_cancel: "Annuler", fill_hint: "Heure modifiable pour un sac versé plus tôt (10 jours au plus) : le compteur repart de cette heure-là.",
     reserve_low: "Réserve", ok: "OK", pending2: "après 2 réservoirs", bag_unit: "sacs", bag_one: "sac",
     ign_title: "Allumages des 3 derniers jours", ign_on: "Allumage", ign_off: "Arrêt", duration: "Durée", running: "en cours",
     today: "Aujourd’hui", yesterday: "Hier", total: "Total", average: "Moyenne", no_ign: "Aucun allumage enregistré.", counter: "Compteur du poêle",
@@ -80,7 +80,7 @@ const ECC_I18N = {
     reservoir: "Pellet hopper", res_hours: "Burn time since refill", last_load: "Last load",
     last_res: "Last hopper duration", avg_res: "Average hopper duration", res_auto: "Estimated hopper autonomy",
     alert_after: "Alert after (0 = off)", stove_reserve: "Reserve reported by the stove", stock_left: "Stock left (Suivi Stock Pellet)",
-    stock_auto: "Stock autonomy", filled: "Hopper refilled", poured: "I poured", bags: "bag(s)", confirm_fill: "Confirm?", poured_at: "Poured on", fill_ok: "Confirm", fill_cancel: "Cancel", fill_hint: "Change the time for a bag poured earlier (10 days at most): the counter restarts from that time.",
+    stock_auto: "Stock autonomy", filled: "Hopper refilled", poured: "I poured", bags: "bag(s)", confirm_fill: "Confirm?", poured_at: "Poured on", fill_ok: "Confirm", fill_sending: "Saving…", fill_cancel: "Cancel", fill_hint: "Change the time for a bag poured earlier (10 days at most): the counter restarts from that time.",
     reserve_low: "Reserve", ok: "OK", pending2: "after 2 hoppers", bag_unit: "bags", bag_one: "bag",
     ign_title: "Ignitions of the last 3 days", ign_on: "Ignition", ign_off: "Stop", duration: "Duration", running: "running",
     today: "Today", yesterday: "Yesterday", total: "Total", average: "Average", no_ign: "No ignition recorded.", counter: "Stove counter",
@@ -1056,7 +1056,7 @@ class EdilkaminControlCard extends HTMLElement {
       <div class="hint">${this._t("fill_hint")}</div>
       ${this._fillMsg ? `<div class="hint red">${eccE(this._fillMsg)}</div>` : ""}
       <div class="row2"><button class="btn" data-act="earlier-cancel"><ha-icon icon="mdi:close"></ha-icon>${this._t("fill_cancel")}</button>
-      <button class="btn act" data-act="earlier-ok"><ha-icon icon="mdi:check"></ha-icon>${this._t("fill_ok")}</button></div></div>`;
+      <button class="btn act ${this._filling ? "busy" : ""}" data-act="earlier-ok" ${this._filling ? "disabled" : ""}><ha-icon icon="${this._filling ? "mdi:timer-sand" : "mdi:check"}"></ha-icon>${this._t(this._filling ? "fill_sending" : "fill_ok")}</button></div></div>`;
   }
 
   /* ------------------------------------------------------------ graphique 24 h */
@@ -1188,12 +1188,16 @@ class EdilkaminControlCard extends HTMLElement {
       }
       case "earlier-cancel": this._earlier = false; this._fillMsg = null; this._sig = ""; this._render(); break;
       case "earlier-ok": {
+        // Un seul envoi : l'intégration relit l'historique (quelques secondes), les appuis suivants sont ignorés
+        if (this._filling) break;
         const v = this.shadowRoot.querySelector("input[data-earl]")?.value || this._earlierVal;
         if (!v) break;
         this._earlierVal = v;
+        this._filling = true; this._fillMsg = null; this._sig = ""; this._render();
         Promise.resolve(this._hass.callService(ECC_DOMAIN, "reservoir_filled", { at: v.replace("T", " ") + ":00", log_stock: true }))
-          .then(() => { this._earlier = false; this._fillMsg = null; this._sig = ""; this._render(); })
-          .catch((e) => { this._fillMsg = e?.message || String(e); this._sig = ""; this._render(); });
+          .then(() => { this._earlier = false; this._fillMsg = null; })
+          .catch((e) => { this._fillMsg = e?.message || String(e); })
+          .finally(() => { this._filling = false; this._sig = ""; this._render(); });
         break;
       }
       case "fill": this._earlier = true; this._fillMsg = null; this._earlierVal = null; this._sig = ""; this._render(); break;
@@ -1406,6 +1410,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .earlier .etitle { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 14px; --mdc-icon-size: 18px; } .earlier .etitle ha-icon { color: var(--ecc-accent); }
 .earlier input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 10px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; font-size: 15px; }
 .earlier .row2 { margin-top: 8px; } .earlier .btn { justify-content: center; }
+.earlier .btn.busy { opacity: .6; pointer-events: none; }
 .mrow { display: grid; grid-template-columns: 40px 1fr 26px; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: var(--ecc-soft); border: 1px solid transparent; }
 .mrow.cur { border-color: rgba(240,107,33,.55); background: rgba(240,107,33,.08); }
 .mrow.dis .pn { opacity: .45; }
