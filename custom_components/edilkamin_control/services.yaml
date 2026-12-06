@@ -112,6 +112,12 @@ reservoir_filled:
       selector:
         config_entry:
           integration: edilkamin_control
+    at:
+      selector:
+        datetime:
+    log_stock:
+      selector:
+        boolean:
 undo_reservoir_filled:
   fields:
     entry_id:

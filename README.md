@@ -196,9 +196,11 @@ climate: climate.poele
 
 ![Allumages](docs/screenshots/menu_allumages.png)
 
-- **Tuile Granulés** : un appui ouvre le menu du réservoir, avec le bouton de remplissage (« J'ai versé 1 sac » avec Suivi Stock Pellet).
+- **Tuile Granulés** : un appui ouvre le menu du réservoir, avec le bouton de remplissage (« J'ai versé 1 sac » avec Suivi Stock Pellet). Le bouton propose la date et l'heure actuelles, à valider ; pour un sac versé plus tôt et oublié, il suffit de les modifier (10 jours au plus) : le sac est enregistré dans Suivi Stock Pellet à cette date et le compteur du réservoir repart de cette heure-là, d'après l'historique de Home Assistant (la chauffe d'avant devient la durée du réservoir précédent).
 
 ![Granulés](docs/screenshots/menu_granules.png)
+
+![Granulés, sac versé plus tôt](docs/screenshots/menu_granules_heure.png)
 
 - **Tuile Alarme en cours** : un appui ouvre les 10 dernières alarmes, avec date et heure de début et de fin.
 
@@ -271,7 +273,7 @@ Les identifiants dépendent du nom de l'entrée (ici « Poêle »).
 | `edilkamin_control.remove_profile` | Supprime la programmation `profile` (position) |
 | `edilkamin_control.set_profile_days` | Jours d'une programmation (`days`, 0 = lundi … 6 = dimanche, 7 = jours fériés) |
 | `edilkamin_control.move_profile` | Change la position d'une programmation (priorité) |
-| `edilkamin_control.reservoir_filled` | Remet le compteur du réservoir à zéro |
+| `edilkamin_control.reservoir_filled` | Remet le compteur du réservoir à zéro. `at` (facultatif) : heure du remplissage s'il a été fait plus tôt (10 jours au plus), le compteur repart de cette heure-là d'après l'historique ; `log_stock` : enregistre aussi le sac dans Suivi Stock Pellet |
 | `edilkamin_control.undo_reservoir_filled` | Annule le dernier remplissage (appui par erreur) : chauffe et durées des réservoirs d'avant, chauffe depuis conservée |
 | `edilkamin_control.publish_schedule` | Envoie tout de suite le planning de secours |
 
@@ -475,9 +477,11 @@ climate: climate.stove
 
 ![Ignitions](docs/screenshots/menu_allumages.png)
 
-- **Pellets tile**: a tap opens the hopper menu, with the refill button (“I poured 1 bag” with Suivi Stock Pellet).
+- **Pellets tile**: a tap opens the hopper menu, with the refill button (“I poured 1 bag” with Suivi Stock Pellet). The button offers the current date and time, to confirm; for a bag poured earlier and forgotten, just change them (10 days at most): the bag is logged in Suivi Stock Pellet on that date and the hopper counter restarts from that time, using the Home Assistant history (the burn time before becomes the previous hopper duration).
 
 ![Pellets](docs/screenshots/menu_granules.png)
+
+![Pellets, bag poured earlier](docs/screenshots/menu_granules_heure.png)
 
 - **Current alarm tile**: a tap opens the last 10 alarms, with start and end date and time.
 
@@ -550,7 +554,7 @@ The entity IDs depend on the entry name and on the Home Assistant language (show
 | `edilkamin_control.remove_profile` | Removes schedule `profile` (position) |
 | `edilkamin_control.set_profile_days` | Days of a schedule (`days`, 0 = Monday … 6 = Sunday, 7 = public holidays) |
 | `edilkamin_control.move_profile` | Changes the position of a schedule (priority) |
-| `edilkamin_control.reservoir_filled` | Resets the hopper counter |
+| `edilkamin_control.reservoir_filled` | Resets the hopper counter. `at` (optional): refill time if it was done earlier (10 days at most), the counter restarts from that time using the history; `log_stock`: also logs the bag in Suivi Stock Pellet |
 | `edilkamin_control.undo_reservoir_filled` | Undoes the last refill (pressed by mistake): previous burn time and hopper durations, burn time since then kept |
 | `edilkamin_control.publish_schedule` | Sends the fallback schedule now |
 

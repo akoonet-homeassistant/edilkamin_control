@@ -154,7 +154,11 @@ def _register_services(hass: HomeAssistant) -> None:
         await ctl.async_move_profile(_profile(ctl, call.data["profile"])[F_ID], call.data["position"])
 
     async def reservoir_filled(call: ServiceCall) -> None:
-        _controller(hass, call).reservoir_filled()
+        ctl = _controller(hass, call)
+        if call.data.get("at") is None and not call.data.get("log_stock"):
+            ctl.reservoir_filled()
+            return
+        await ctl.async_fill_at(call.data.get("at"), bool(call.data.get("log_stock")))
 
     async def undo_reservoir_filled(call: ServiceCall) -> None:
         _controller(hass, call).reservoir_undo()
@@ -166,7 +170,8 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "remove_profile", remove_profile, SCHEMA_PROFILE)
     hass.services.async_register(DOMAIN, "set_profile_days", set_profile_days, SCHEMA_DAYS)
     hass.services.async_register(DOMAIN, "move_profile", move_profile, SCHEMA_MOVE)
-    hass.services.async_register(DOMAIN, "reservoir_filled", reservoir_filled, SCHEMA_ENTRY)
+    hass.services.async_register(DOMAIN, "reservoir_filled", reservoir_filled, SCHEMA_ENTRY.extend(
+        {vol.Optional("at"): cv.datetime, vol.Optional("log_stock"): cv.boolean}))
     hass.services.async_register(DOMAIN, "undo_reservoir_filled", undo_reservoir_filled, SCHEMA_ENTRY)
     hass.services.async_register(DOMAIN, "publish_schedule", publish_schedule, SCHEMA_ENTRY)
 

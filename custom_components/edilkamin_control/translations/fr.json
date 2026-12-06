@@ -354,6 +354,14 @@
         "entry_id": {
           "name": "Poêle",
           "description": "Entrée Edilkamin Control."
+        },
+        "at": {
+          "name": "Heure du remplissage",
+          "description": "Heure à laquelle le réservoir a été rempli, si c'était plus tôt (10 jours au plus). Le compteur repart de cette heure-là, d'après l'historique."
+        },
+        "log_stock": {
+          "name": "Enregistrer le sac",
+          "description": "Enregistre aussi le sac dans Suivi Stock Pellet, à la date du remplissage."
         }
       }
     },

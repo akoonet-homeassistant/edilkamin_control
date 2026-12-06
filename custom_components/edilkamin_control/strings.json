@@ -354,6 +354,14 @@
         "entry_id": {
           "name": "Stove",
           "description": "Edilkamin Control entry."
+        },
+        "at": {
+          "name": "Refill time",
+          "description": "Time the hopper was refilled, if earlier (10 days at most). The counter restarts from that time, using the history."
+        },
+        "log_stock": {
+          "name": "Log the bag",
+          "description": "Also logs the bag in Suivi Stock Pellet, on the refill date."
         }
       }
     },

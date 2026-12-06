@@ -20,6 +20,7 @@ import uuid
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -205,6 +206,7 @@ class EdilkaminController:
         self.occupied: bool = True
         self.pellet_stock: str | None = None
         self.pellet_consumed: str | None = None
+        self._fill_logged: float | None = None  # sac daté du passé envoyé à Suivi Stock Pellet : hausse attendue
 
     # ------------------------------------------------------------------ configuration
     @property
@@ -1633,6 +1635,7 @@ class EdilkaminController:
         r["undo"] = {"hours": h, "durations": list(r.get("durations") or []), "last_load": r.get("last_load"),
                      "alerted": bool(r.get("alerted")), "load": None if load_kg is None else round(load_kg, 1),
                      "at": dt_util.utcnow().isoformat()}
+        r["filled_at"] = dt_util.utcnow().isoformat()
         if h > 0.5:
             r["durations"] = ([round(h, 1)] + list(r.get("durations") or []))[:10]
         r["hours"] = 0.0
@@ -1640,6 +1643,86 @@ class EdilkaminController:
         r["alerted"] = False
         if load_kg is not None:
             r["last_load"] = round(load_kg, 1)
+        self.async_save()
+        self.notify()
+
+    async def _burn_hours_since(self, start: datetime) -> float:
+        """Heures de chauffe (statut ni arrêté ni indisponible) depuis start, d'après l'historique de Home Assistant."""
+        from homeassistant.components.recorder import get_instance, history  # noqa: PLC0415
+
+        eid = self.ent(CONF_STATUS)
+        if not eid or "recorder" not in self.hass.config.components:
+            raise HomeAssistantError("Historique indisponible : capteur de statut ou enregistreur (recorder) absent.")
+        now = dt_util.utcnow()
+        hist = await get_instance(self.hass).async_add_executor_job(
+            lambda: history.state_changes_during_period(self.hass, start, now, entity_id=eid,
+                                                        include_start_time_state=True))
+        states = sorted(hist.get(eid, []), key=lambda st: st.last_changed)
+        if not states:
+            raise HomeAssistantError("Aucun historique du statut du poêle à cette heure-là.")
+        total = 0.0
+        for i, st in enumerate(states):
+            t0 = max(st.last_changed, start)
+            t1 = states[i + 1].last_changed if i + 1 < len(states) else now
+            if t1 > t0 and st.state not in STATUS_NOT_BURNING:
+                total += (t1 - t0).total_seconds() / 3600
+        return total
+
+    async def async_fill_at(self, at: datetime | None = None, log_stock: bool = False) -> None:
+        """« Réservoir rempli » à une heure donnée (sac versé plus tôt) : le compteur repart de cette heure-là.
+
+        La chauffe faite depuis est relue dans l'historique ; la chauffe d'avant devient la durée du réservoir
+        précédent. Avec log_stock, le sac est aussi enregistré dans Suivi Stock Pellet à cette date."""
+        now = dt_util.utcnow()
+        if at is not None and at.tzinfo is None:
+            at = at.replace(tzinfo=dt_util.get_default_time_zone())
+        at = dt_util.as_utc(at) if at is not None else None
+        if at is None or at >= now - timedelta(minutes=2):
+            if log_stock:
+                await self.async_press_filled()
+            else:
+                self.reservoir_filled()
+            return
+        if at < now - timedelta(days=10):
+            raise HomeAssistantError("Heure trop ancienne : 10 jours au plus.")
+        r = self.reservoir
+        last = dt_util.parse_datetime(r["filled_at"]) if r.get("filled_at") else None
+        if last and at <= last:
+            raise HomeAssistantError("Heure antérieure au remplissage précédent.")
+        since_h = await self._burn_hours_since(at)
+        h_now = self.reservoir_hours()
+        if since_h > h_now + 0.05:
+            raise HomeAssistantError("Heure antérieure au remplissage précédent (le poêle a plus chauffé depuis que "
+                                     "le compteur actuel).")
+        h_at = max(0.0, h_now - since_h)
+        load = None
+        if log_stock and self.pellet_consumed and "suivi_stock_pellet" in self.hass.config.components:
+            self._fill_logged = dt_util.utcnow().timestamp()
+            await self.hass.services.async_call(
+                "suivi_stock_pellet", "log_consumption",
+                {"unit": "bag", "qty_bags": float(self.cfg.get(CONF_BAGS_PER_FILL) or 1),
+                 "date": dt_util.as_local(at).date().isoformat()}, blocking=True)
+            await self.hass.async_block_till_done()
+            st = self.hass.states.get(self.pellet_stock) if self.pellet_stock else None
+            kg = st.attributes.get("poids_sac_kg") if st else None
+            if kg:
+                load = float(kg) * float(self.cfg.get(CONF_BAGS_PER_FILL) or 1)
+        self._fill_logged = None
+        r["undo"] = {"hours": h_at, "durations": list(r.get("durations") or []), "last_load": r.get("last_load"),
+                     "alerted": bool(r.get("alerted")), "load": None if load is None else round(load, 1),
+                     "at": now.isoformat()}
+        if h_at > 0.5:
+            r["durations"] = ([round(h_at, 1)] + list(r.get("durations") or []))[:10]
+        # Compteur : chauffe depuis at ; la période en cours (since) est déjà comptée dans since_h
+        since = dt_util.parse_datetime(r["since"]) if r.get("since") else None
+        running = max(0.0, (now - since).total_seconds()) / 3600 if since else 0.0
+        r["hours"] = max(0.0, since_h - running)
+        r["filled_at"] = at.isoformat()
+        r["alerted"] = False
+        if load is not None:
+            r["last_load"] = round(load, 1)
+        self._log(f"Réservoir rempli à {dt_util.as_local(at).strftime('%d/%m %H:%M')} : réservoir précédent "
+                  f"{h_at:.1f} h, {since_h:.1f} h de chauffe depuis.")
         self.async_save()
         self.notify()
 
@@ -1702,6 +1785,8 @@ class EdilkaminController:
         except (AttributeError, TypeError, ValueError):
             return
         if after > before:
+            if self._fill_logged is not None:
+                return  # sac daté du passé : le compteur est réglé par async_fill_at, pas remis à zéro maintenant
             self.reservoir_filled(after - before)
         elif after < before:
             u = self.reservoir.get("undo")

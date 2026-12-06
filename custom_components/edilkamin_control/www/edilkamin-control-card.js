@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.1";
+const ECC_VERSION = "2026.12.2";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -43,7 +43,7 @@ const ECC_I18N = {
     reservoir: "Réservoir de granulés", res_hours: "Chauffe depuis le remplissage", last_load: "Dernier chargement",
     last_res: "Durée du dernier réservoir", avg_res: "Durée moyenne d’un réservoir", res_auto: "Autonomie estimée du réservoir",
     alert_after: "Alerte après (0 = désactivée)", stove_reserve: "Réserve signalée par le poêle", stock_left: "Stock restant (Suivi Stock Pellet)",
-    stock_auto: "Autonomie du stock", filled: "Réservoir rempli", poured: "J’ai versé", bags: "sac(s)", confirm_fill: "Confirmer ?",
+    stock_auto: "Autonomie du stock", filled: "Réservoir rempli", poured: "J’ai versé", bags: "sac(s)", confirm_fill: "Confirmer ?", poured_at: "Versé le", fill_ok: "Valider", fill_cancel: "Annuler", fill_hint: "Heure modifiable pour un sac versé plus tôt (10 jours au plus) : le compteur repart de cette heure-là.",
     reserve_low: "Réserve", ok: "OK", pending2: "après 2 réservoirs", bag_unit: "sacs", bag_one: "sac",
     ign_title: "Allumages des 3 derniers jours", ign_on: "Allumage", ign_off: "Arrêt", duration: "Durée", running: "en cours",
     today: "Aujourd’hui", yesterday: "Hier", total: "Total", average: "Moyenne", no_ign: "Aucun allumage enregistré.", counter: "Compteur du poêle",
@@ -80,7 +80,7 @@ const ECC_I18N = {
     reservoir: "Pellet hopper", res_hours: "Burn time since refill", last_load: "Last load",
     last_res: "Last hopper duration", avg_res: "Average hopper duration", res_auto: "Estimated hopper autonomy",
     alert_after: "Alert after (0 = off)", stove_reserve: "Reserve reported by the stove", stock_left: "Stock left (Suivi Stock Pellet)",
-    stock_auto: "Stock autonomy", filled: "Hopper refilled", poured: "I poured", bags: "bag(s)", confirm_fill: "Confirm?",
+    stock_auto: "Stock autonomy", filled: "Hopper refilled", poured: "I poured", bags: "bag(s)", confirm_fill: "Confirm?", poured_at: "Poured on", fill_ok: "Confirm", fill_cancel: "Cancel", fill_hint: "Change the time for a bag poured earlier (10 days at most): the counter restarts from that time.",
     reserve_low: "Reserve", ok: "OK", pending2: "after 2 hoppers", bag_unit: "bags", bag_one: "bag",
     ign_title: "Ignitions of the last 3 days", ign_on: "Ignition", ign_off: "Stop", duration: "Duration", running: "running",
     today: "Today", yesterday: "Yesterday", total: "Total", average: "Average", no_ign: "No ignition recorded.", counter: "Stove counter",
@@ -326,6 +326,7 @@ class EdilkaminControlCard extends HTMLElement {
     this.shadowRoot.querySelectorAll("select[data-sel]").forEach((el) => el.addEventListener("change", () => this._onSelect(el)));
     this.shadowRoot.querySelectorAll("select[data-dd]").forEach((el) => el.addEventListener("change", () => this._onDD(el)));
     this.shadowRoot.querySelectorAll("input[data-in]").forEach((el) => el.addEventListener("change", () => this._onInput(el)));
+    this.shadowRoot.querySelectorAll("input[data-earl]").forEach((el) => el.addEventListener("change", () => { this._earlierVal = el.value; }));
     this.shadowRoot.querySelectorAll("[data-hold]").forEach((el) => el.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ev.stopPropagation(); this._holdStart(el); }));
     this.shadowRoot.querySelectorAll("[data-f]").forEach((el) => {
       if (el.tagName !== "INPUT" && el.tagName !== "SELECT") return;
@@ -1037,11 +1038,25 @@ class EdilkaminControlCard extends HTMLElement {
     }
     const per = st("res_hours")?.attributes?.bags_per_fill;
     const fillLabel = stockS && per ? `${this._t("poured")} ${this._fmt(per, per % 1 ? 1 : 0)} ${this._t(Number(per) > 1 ? "bag_unit" : "bag_one")}` : this._t("filled");
-    const conf = this._confirm === "fill";
     const close = overlay ? `<button class="round" data-act="page" data-page="close"><ha-icon icon="mdi:close"></ha-icon></button>` : "";
     return `<div class="mhead"><ha-icon icon="mdi:grain" class="hicon"></ha-icon><b>${this._t("reservoir")}</b>${close}</div>
       <div class="plist">${rows.join("")}</div>
-      ${r.res_filled ? `<button class="primary ${conf ? "warn" : ""}" data-act="fill"><ha-icon icon="mdi:basket-fill"></ha-icon>${conf ? this._t("confirm_fill") : fillLabel}</button>` : ""}`;
+      ${r.res_filled && !this._earlier ? `<button class="primary" data-act="fill"><ha-icon icon="mdi:basket-fill"></ha-icon>${fillLabel}</button>` : ""}
+      ${r.res_filled && this._earlier ? this._earlierBlock(fillLabel) : ""}`;
+  }
+
+  /* « J'ai versé » : date et heure proposées (maintenant), modifiables pour un sac versé plus tôt ;
+     l'intégration recale alors le compteur d'après l'historique */
+  _earlierBlock(label) {
+    const pad = (x) => String(x).padStart(2, "0"), d = new Date();
+    const loc = (t) => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:${pad(t.getMinutes())}`;
+    const min = new Date(d.getTime() - 10 * 86400000);
+    return `<div class="earlier"><b class="etitle"><ha-icon icon="mdi:basket-fill"></ha-icon>${label}</b><small>${this._t("poured_at")}</small>
+      <input type="datetime-local" data-earl value="${eccE(this._earlierVal || loc(d))}" min="${loc(min)}" max="${loc(d)}">
+      <div class="hint">${this._t("fill_hint")}</div>
+      ${this._fillMsg ? `<div class="hint red">${eccE(this._fillMsg)}</div>` : ""}
+      <div class="row2"><button class="btn" data-act="earlier-cancel"><ha-icon icon="mdi:close"></ha-icon>${this._t("fill_cancel")}</button>
+      <button class="btn act" data-act="earlier-ok"><ha-icon icon="mdi:check"></ha-icon>${this._t("fill_ok")}</button></div></div>`;
   }
 
   /* ------------------------------------------------------------ graphique 24 h */
@@ -1171,18 +1186,17 @@ class EdilkaminControlCard extends HTMLElement {
         this._setField(n, "setpoint", Math.min(hi, Math.max(lo, (Number(v.setpoint) || 20) + (val === "+" ? step : -step))));
         break;
       }
-      case "fill": {
-        if (this._confirm === "fill") {
-          this._confirm = null;
-          this._call("button", "press", { entity_id: this._resolved.res_filled });
-        } else {
-          this._confirm = "fill";
-          clearTimeout(this._ct);
-          this._ct = setTimeout(() => { this._confirm = null; this._sig = ""; this._render(); }, 4000);
-        }
-        this._sig = ""; this._render();
+      case "earlier-cancel": this._earlier = false; this._fillMsg = null; this._sig = ""; this._render(); break;
+      case "earlier-ok": {
+        const v = this.shadowRoot.querySelector("input[data-earl]")?.value || this._earlierVal;
+        if (!v) break;
+        this._earlierVal = v;
+        Promise.resolve(this._hass.callService(ECC_DOMAIN, "reservoir_filled", { at: v.replace("T", " ") + ":00", log_stock: true }))
+          .then(() => { this._earlier = false; this._fillMsg = null; this._sig = ""; this._render(); })
+          .catch((e) => { this._fillMsg = e?.message || String(e); this._sig = ""; this._render(); });
         break;
       }
+      case "fill": this._earlier = true; this._fillMsg = null; this._earlierVal = null; this._sig = ""; this._render(); break;
       case "move": {
         const n = Number(el.dataset.n), to = n + Number(el.dataset.val);
         if (to >= 1 && to <= this._resolved.profiles.length) this._call(ECC_DOMAIN, "move_profile", { profile: n, position: to });
@@ -1387,6 +1401,11 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .prow ha-icon { color: var(--secondary-text-color); }
 .prow b { font-weight: 600; }
 .primary.warn { background: #e53935; }
+.earlier { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--ecc-soft); }
+.earlier small { display: block; color: var(--secondary-text-color); margin-bottom: 4px; }
+.earlier .etitle { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 14px; --mdc-icon-size: 18px; } .earlier .etitle ha-icon { color: var(--ecc-accent); }
+.earlier input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 10px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; font-size: 15px; }
+.earlier .row2 { margin-top: 8px; } .earlier .btn { justify-content: center; }
 .mrow { display: grid; grid-template-columns: 40px 1fr 26px; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: var(--ecc-soft); border: 1px solid transparent; }
 .mrow.cur { border-color: rgba(240,107,33,.55); background: rgba(240,107,33,.08); }
 .mrow.dis .pn { opacity: .45; }
