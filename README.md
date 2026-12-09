@@ -40,7 +40,7 @@ Elle n'intervient pas sur le poêle lui-même : tout passe par les entités publ
 
 #### Fenêtres ouvertes
 
-Quand une fenêtre ou une porte surveillée reste ouverte plus longtemps que le délai avant coupure (0 à 60 min), le poêle est coupé s'il est allumé et la programmation ne l'allume plus. Une fois toutes les fenêtres refermées, la programmation reprend après le délai avant reprise (0 à 60 min). Si la programmation est désactivée, le poêle est rallumé s'il l'était avant. Rallumer le poêle à la main fenêtre ouverte lève la coupure jusqu'à la fermeture. La carte affiche un bandeau pendant l'attente et la coupure. Si Home Assistant est arrêté pendant la coupure, le planning de secours de l'ESP32 peut rallumer le poêle.
+Quand une fenêtre ou une porte surveillée reste ouverte plus longtemps que le délai avant coupure (0 à 60 min), le poêle est coupé s'il est allumé (ou s'il est à l'arrêt en Stand-by, pour qu'il ne se rallume pas seul quand la pièce refroidit) et la programmation ne l'allume plus. Une fois toutes les fenêtres refermées, la programmation reprend après le délai avant reprise (0 à 60 min) ; en Stand-by, le poêle n'est rallumé que si l'ambiante est sous la consigne, sinon l'intégration l'allume dès qu'elle y passe pendant la plage. Si la programmation est désactivée, le poêle est rallumé s'il l'était avant. Rallumer le poêle à la main fenêtre ouverte lève la coupure jusqu'à la fermeture. La carte affiche un bandeau pendant l'attente et la coupure. Si Home Assistant est arrêté pendant la coupure, le planning de secours de l'ESP32 peut rallumer le poêle.
 
 ![Fenêtres ouvertes](docs/screenshots/fenetres_ouvertes.png)
 
@@ -322,7 +322,7 @@ It does not touch the stove itself: everything goes through the entities publish
 
 #### Open windows
 
-When a watched window or door stays open longer than the delay before cut-off (0 to 60 min), the stove is turned off if it is on and the schedule no longer turns it on. Once all windows are closed, the schedule resumes after the delay before resuming (0 to 60 min). When the schedule is disabled, the stove is turned back on if it was on before. Turning the stove on by hand with a window open lifts the cut-off until the windows are closed. The card shows a banner while waiting and during the cut-off. If Home Assistant is down during the cut-off, the ESP32 fallback schedule may turn the stove back on.
+When a watched window or door stays open longer than the delay before cut-off (0 to 60 min), the stove is turned off if it is on (or if it is stopped in Standby, so that it does not relight by itself as the room cools down) and the schedule no longer turns it on. Once all windows are closed, the schedule resumes after the delay before resuming (0 to 60 min); in Standby, the stove is only relit if the room is below the setpoint, otherwise the integration lights it as soon as it gets there during the slot. When the schedule is disabled, the stove is turned back on if it was on before. Turning the stove on by hand with a window open lifts the cut-off until the windows are closed. The card shows a banner while waiting and during the cut-off. If Home Assistant is down during the cut-off, the ESP32 fallback schedule may turn the stove back on.
 
 ![Open windows](docs/screenshots/fenetres_ouvertes.png)
 

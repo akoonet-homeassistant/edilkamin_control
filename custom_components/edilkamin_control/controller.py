@@ -189,6 +189,7 @@ class EdilkaminController:
         self._verify_kind: str | None = None
         self._esp_unsub = None
         self._ignite_unsub = None
+        self._sb_watch: str | None = None  # Stand-by repris par l'intégration : allumage dès que l'ambiante passe sous la consigne
         self._ignite_tries = 0
         self._win_open_unsub = None   # coupure en attente (fenêtre ouverte depuis moins que le délai)
         self._win_close_unsub = None  # reprise en attente (fenêtres refermées depuis moins que le délai)
@@ -621,7 +622,7 @@ class EdilkaminController:
             or forcer
             or on_c != on_p
             or (kind == K_ESP_BACK and on_c != heat)
-            or (kind == K_WINDOW_END and on_c != heat)
+            or (kind == K_WINDOW_END and on_c != heat and (mode_p != MODE_STANDBY or temp < cons))
             or (kind in (K_SLOT, K_MANUAL_END) and on_c and status == STATUS_OFF
                 and (mode_p != MODE_STANDBY or temp < cons))
         )
@@ -635,6 +636,7 @@ class EdilkaminController:
         if st["window"]:
             st["substitution"] = subst
             self._set_current(c)
+            self._sb_watch = None
             if heat:
                 await self._svc("climate", "set_hvac_mode", {"entity_id": self.ent(CONF_CLIMATE), "hvac_mode": "off"})
             return
@@ -663,6 +665,14 @@ class EdilkaminController:
 
         full = kind in FULL_RESEND
         clim = self.ent(CONF_CLIMATE)
+        # Stand-by avec une ambiante déjà au-dessus de la consigne, poêle à l'arrêt (début de plage, fin de réglage
+        # manuel ou fenêtres refermées) : le poêle ne se rallumerait pas seul, l'intégration l'allumera dès que
+        # l'ambiante passera sous la consigne (pendant cette plage)
+        if (planif and not manuel and on_c and mode_p == MODE_STANDBY and not heat and status == STATUS_OFF
+                and temp >= cons and kind in (K_SLOT, K_MANUAL_END, K_WINDOW_END)):
+            self._sb_watch = c
+        elif self._sb_watch != c or bascule or heat:
+            self._sb_watch = None
         if not on_c and bascule:
             await self._svc("climate", "set_hvac_mode", {"entity_id": clim, "hvac_mode": "off"})
         elif on_c and (bascule or heat or planif):
@@ -838,6 +848,8 @@ class EdilkaminController:
         if (eid == self.ent(CONF_CLIMATE) and self.state["window"] and old is not None
                 and old.state == "off" and new.state == "heat" and new.context and new.context.user_id):
             self._window_override()
+        if eid == self.ent(CONF_CLIMATE) and self._sb_watch:
+            self.hass.async_create_task(self._check_sb_watch())
         if eid == self.ent(CONF_CLIMATE):
             if old is not None and old.attributes.get("temperature") != new.attributes.get("temperature"):
                 self._detect_override(old, new)
@@ -1230,6 +1242,25 @@ class EdilkaminController:
                 self._win_close_unsub = async_call_later(self.hass, d, self._on_window_resume)
         self.notify()
 
+    async def _check_sb_watch(self) -> None:
+        """Stand-by repris par l'intégration : allumage quand l'ambiante passe sous la consigne de la plage."""
+        st, pid = self.state, self._sb_watch
+        cp = self.run_profile()
+        if (not pid or cp is None or cp[F_ID] != pid or cp[F_MODE] != MODE_STANDBY or not st["planning"]
+                or st["manual"] or st["window"] or self.climate_heat() or self.status() != STATUS_OFF):
+            if not (cp is not None and cp[F_ID] == pid):
+                self._sb_watch = None
+            return
+        t = self.climate_attr("current_temperature")
+        cons = float(self.climate_attr("temperature") or cp[F_SETPOINT])
+        if t is None or float(t) >= cons:
+            return
+        self._sb_watch = None
+        self._log(f"Stand-by ({cp[F_NAME]}) : ambiante {float(t):.1f} °C sous la consigne {cons:.1f} °C, poêle allumé.",
+                  self.ent(CONF_CLIMATE))
+        await self._svc("climate", "set_hvac_mode", {"entity_id": self.ent(CONF_CLIMATE), "hvac_mode": "heat"})
+        self.schedule_ignite_check(reset=True)
+
     async def _on_window_cut(self, _now: datetime | None = None) -> None:
         self._win_open_unsub = None
         self.window_cut_at = None
@@ -1238,6 +1269,9 @@ class EdilkaminController:
         if not opened or st["window"] or st["window_override"]:
             return
         lit = self.climate_heat() or self.status() not in STATUS_NOT_BURNING
+        # Poêle à l'arrêt mais en Stand-by : il se rallumerait seul quand la pièce refroidit, on l'arrête vraiment
+        sb = self._st(CONF_STANDBY)
+        veille = not lit and (sb is None or sb.state == "on")
         st["window"] = True
         st["window_heat"] = lit
         st["window_since"] = dt_util.utcnow().isoformat()
@@ -1246,8 +1280,12 @@ class EdilkaminController:
             self._ignite_unsub = None
         self._log(f"Fenêtre ouverte ({', '.join(self.window_names(opened))}) : "
                   + ("poêle coupé, la programmation reprendra à la fermeture." if lit
+                     else "poêle en veille (stand-by) arrêté pour qu'il ne se rallume pas seul ; la programmation "
+                     "reprendra à la fermeture." if veille
                      else "le poêle est à l'arrêt, la programmation ne l'allumera pas tant qu'elle est ouverte."),
                   self.ent(CONF_CLIMATE))
+        if veille:
+            await self._svc("climate", "set_hvac_mode", {"entity_id": self.ent(CONF_CLIMATE), "hvac_mode": "off"})
         await self.async_apply(K_WINDOW)
 
     async def _on_window_resume(self, _now: datetime | None = None) -> None:
