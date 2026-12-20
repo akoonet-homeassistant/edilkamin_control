@@ -3,7 +3,7 @@
 #define Helper_h
 
 #ifndef FW_VERSION
-#define FW_VERSION "2026.12.3" // version du firmware Edilkamin Control
+#define FW_VERSION "2026.12.4" // version du firmware Edilkamin Control
 #endif
 #include <Arduino.h>
 

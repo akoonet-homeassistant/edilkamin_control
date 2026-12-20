@@ -55,6 +55,13 @@
     "step": {
       "init": {
         "title": "Options Edilkamin Control",
+        "menu_options": {
+          "settings": "Réglages de l'intégration",
+          "esp_network": "ESP32 : WiFi et MQTT"
+        }
+      },
+      "settings": {
+        "title": "Réglages de l'intégration",
         "data": {
           "status": "Statut du poêle",
           "standby": "Stand-by",
@@ -89,7 +96,42 @@
           "window_close_delay": "Temps après la fermeture de la dernière fenêtre avant de reprendre la programmation (0 = aussitôt).",
           "stop_log": "Liste des arrêts tenue par la même automatisation, dans le même ordre (« - » = allumage en cours, « ? » = arrêt non vu) : elle complète les heures d'arrêt de l'historique. Laisser vide sinon."
         }
+      },
+      "esp_network": {
+        "title": "ESP32 : WiFi et MQTT",
+        "description": "Réglages envoyés à l'ESP32 (firmware {version}) par MQTT. Seuls les champs modifiés sont envoyés ; un mot de passe laissé vide garde l'actuel. Chaque changement est testé : s'il ne fonctionne pas dans la minute, l'ESP32 revient à l'ancien réglage. Le résultat s'affiche dans une notification.",
+        "data": {
+          "wifi1_ssid": "WiFi principal : nom",
+          "wifi1_pass": "WiFi principal : mot de passe",
+          "wifi2_ssid": "WiFi de secours : nom (vide = aucun)",
+          "wifi2_pass": "WiFi de secours : mot de passe",
+          "mqtt_server": "Serveur MQTT : adresse",
+          "mqtt_port": "Serveur MQTT : port",
+          "mqtt_user": "Serveur MQTT : utilisateur",
+          "mqtt_pass": "Serveur MQTT : mot de passe",
+          "mqtt_confirm_move": "Je change aussi le serveur MQTT de Home Assistant"
+        },
+        "data_description": {
+          "wifi1_pass": "Vide : mot de passe actuel.",
+          "wifi2_pass": "Vide : mot de passe actuel.",
+          "mqtt_pass": "Vide : mot de passe actuel. Les mots de passe ne sont enregistrés ni dans Home Assistant ni sur le serveur MQTT.",
+          "mqtt_confirm_move": "Home Assistant utilise le serveur {ha_broker}. Sur un autre serveur, l'ESP32 n'apparaîtra plus dans Home Assistant tant que Home Assistant n'utilise pas aussi ce serveur ; la notification du résultat arrivera sur le nouveau serveur."
+        }
       }
+    },
+    "error": {
+      "nothing_changed": "Aucun réglage modifié.",
+      "wifi_ssid_invalid": "Nom de réseau WiFi vide ou trop long (32 caractères au plus).",
+      "wifi_pass_invalid": "Mot de passe WiFi : 8 à 63 caractères.",
+      "wifi_same": "Le WiFi de secours doit être un autre réseau que le WiFi principal.",
+      "mqtt_invalid": "Serveur MQTT : adresse (39 caractères au plus), port, utilisateur ou mot de passe (31 caractères au plus) invalide.",
+      "mqtt_server_moved": "Ce serveur MQTT n'est pas celui de Home Assistant ({ha_broker}) : l'ESP32 n'apparaîtra plus dans Home Assistant. Coche la case pour confirmer."
+    },
+    "abort": {
+      "net_sent": "Réglages envoyés à l'ESP32. Le résultat de chaque essai s'affichera dans une notification (jusqu'à 1 minute).",
+      "esp_unavailable": "L'ESP32 est indisponible : impossible de lui envoyer des réglages.",
+      "esp_too_old": "Firmware de l'ESP32 {version} : mets-le à jour en 2026.12.4 ou plus récent (entité « Firmware de l'ESP32 ») pour changer le WiFi et le MQTT depuis Home Assistant.",
+      "esp_no_topic": "Sujet MQTT du planning de secours non renseigné : l'ESP32 n'est pas joignable par l'intégration."
     }
   },
   "selector": {
@@ -187,6 +229,14 @@
       }
     },
     "sensor": {
+      "stove_state": {
+        "name": "État du poêle",
+        "state": {
+          "on": "Allumé",
+          "standby": "En veille",
+          "off": "Éteint"
+        }
+      },
       "current_profile": {
         "name": "Programmation en cours"
       },

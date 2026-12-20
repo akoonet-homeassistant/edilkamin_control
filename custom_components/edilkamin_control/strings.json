@@ -55,6 +55,13 @@
     "step": {
       "init": {
         "title": "Edilkamin Control options",
+        "menu_options": {
+          "settings": "Integration settings",
+          "esp_network": "ESP32: WiFi and MQTT"
+        }
+      },
+      "settings": {
+        "title": "Integration settings",
         "data": {
           "status": "Stove status",
           "standby": "Standby",
@@ -89,7 +96,42 @@
           "window_close_delay": "Time after the last window is closed before the schedule resumes (0 = right away).",
           "stop_log": "Stop list kept by the same automation, in the same order (« - » = ignition running, « ? » = missed stop): it fills in the stop times of the history. Leave empty otherwise."
         }
+      },
+      "esp_network": {
+        "title": "ESP32: WiFi and MQTT",
+        "description": "Settings sent to the ESP32 (firmware {version}) over MQTT. Only changed fields are sent; a password left empty keeps the current one. Each change is tested: if it does not work within a minute, the ESP32 goes back to the previous setting. The result is shown in a notification.",
+        "data": {
+          "wifi1_ssid": "Main WiFi: name",
+          "wifi1_pass": "Main WiFi: password",
+          "wifi2_ssid": "Backup WiFi: name (empty = none)",
+          "wifi2_pass": "Backup WiFi: password",
+          "mqtt_server": "MQTT server: address",
+          "mqtt_port": "MQTT server: port",
+          "mqtt_user": "MQTT server: user",
+          "mqtt_pass": "MQTT server: password",
+          "mqtt_confirm_move": "I am also changing Home Assistant's MQTT server"
+        },
+        "data_description": {
+          "wifi1_pass": "Empty: current password.",
+          "wifi2_pass": "Empty: current password.",
+          "mqtt_pass": "Empty: current password. Passwords are stored neither in Home Assistant nor on the MQTT server.",
+          "mqtt_confirm_move": "Home Assistant uses the {ha_broker} server. On another server, the ESP32 will disappear from Home Assistant until Home Assistant uses that server too; the result notification will arrive on the new server."
+        }
       }
+    },
+    "error": {
+      "nothing_changed": "No setting changed.",
+      "wifi_ssid_invalid": "WiFi network name empty or too long (32 characters max).",
+      "wifi_pass_invalid": "WiFi password: 8 to 63 characters.",
+      "wifi_same": "The backup WiFi must be a different network from the main WiFi.",
+      "mqtt_invalid": "MQTT server: invalid address (39 characters max), port, user or password (31 characters max).",
+      "mqtt_server_moved": "This MQTT server is not Home Assistant's ({ha_broker}): the ESP32 will disappear from Home Assistant. Tick the box to confirm."
+    },
+    "abort": {
+      "net_sent": "Settings sent to the ESP32. The result of each test will appear in a notification (up to 1 minute).",
+      "esp_unavailable": "The ESP32 is unavailable: settings cannot be sent.",
+      "esp_too_old": "ESP32 firmware {version}: update it to 2026.12.4 or later (\"ESP32 firmware\" entity) to change WiFi and MQTT from Home Assistant.",
+      "esp_no_topic": "Fallback schedule MQTT topic not set: the integration cannot reach the ESP32."
     }
   },
   "selector": {
@@ -187,6 +229,14 @@
       }
     },
     "sensor": {
+      "stove_state": {
+        "name": "Stove state",
+        "state": {
+          "on": "On",
+          "standby": "Standby (sleeping)",
+          "off": "Off"
+        }
+      },
       "current_profile": {
         "name": "Current schedule"
       },

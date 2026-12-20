@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "edilkamin_control"
-VERSION = "2026.12.4"
+VERSION = "2026.12.5"
 
 # Clés de configuration (entrée de configuration / options)
 CONF_CLIMATE = "climate"
@@ -52,6 +52,12 @@ MODES = [MODE_RUN, MODE_STANDBY, MODE_OFF]
 
 # Statuts du poêle (firmware ESP32)
 STATUS_OFF = "Off"
+# État du poêle : allumé, en veille (Stand-by, il repartira seul) ou éteint
+STOVE_ON = "on"
+STOVE_STANDBY = "standby"
+STOVE_OFF = "off"
+STOVE_STATES = [STOVE_ON, STOVE_STANDBY, STOVE_OFF]
+OFF_ORDER_GUARD = 60  # s : « heat » relu dans ce délai après un ordre d'arrêt ne l'annule pas
 STATUS_OK = "Ok"
 STATUS_STOPPING = ("Shutdown", "Extinction")
 STATUS_UNAVAILABLE = ("unavailable", "unknown")

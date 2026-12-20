@@ -12,13 +12,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import F_NAME
+from .const import F_NAME, STOVE_OFF, STOVE_STANDBY, STOVE_STATES
 from .entity import EdilkaminEntity
 
 
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddEntitiesCallback) -> None:
     ctl = entry.runtime_data
     ents: list[SensorEntity] = [
+        StoveState(ctl),
         CurrentProfile(ctl),
         NextChange(ctl),
         IgnitionHistory(ctl),
@@ -30,6 +31,25 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
     if ctl.cfg.get("pellet_entry"):
         ents.append(HoursSensor(ctl, "stock_autonomy", ctl.stock_autonomy, "mdi:silo"))
     async_add_entities(ents)
+
+
+class StoveState(EdilkaminEntity, SensorEntity):
+    """Allumé, en veille (Stand-by : il repartira seul) ou éteint."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STOVE_STATES
+
+    def __init__(self, ctl) -> None:
+        super().__init__(ctl, "stove_state")
+
+    @property
+    def native_value(self) -> str | None:
+        return self.ctl.stove_state()
+
+    @property
+    def icon(self) -> str:
+        v = self.native_value
+        return "mdi:sleep" if v == STOVE_STANDBY else "mdi:fire-off" if v == STOVE_OFF else "mdi:fire"
 
 
 class CurrentProfile(EdilkaminEntity, SensorEntity):

@@ -46,6 +46,7 @@ char wifi1_pass[65] = "";
 bool wifiOnBackup = false;
 unsigned long wifiLostAt = 0, wifiLastTry = 0, wifiLastScan = 0;
 static void jsonSafe(char *dst, size_t n, const char *src);
+void mqttReconnect(); // 2026.12.4 : essai d'un nouveau serveur MQTT
 
 // Flag for saving data
 bool shouldSaveConfig = false;
@@ -744,15 +745,21 @@ void publishDiag() {
   for (uint8_t i = 0; i < schedCount; i++)
     if (schedLoaded && sched[i].active)
       nActifs++;
-  char ssidSafe[33];
+  char ssidSafe[33], w1Safe[33], w2Safe[33], srvSafe[40];
   jsonSafe(ssidSafe, sizeof(ssidSafe), WiFi.SSID().c_str());
-  char out[600];
+  if (!wifiOnBackup && !wifi1_ssid[0] && WiFi.status() == WL_CONNECTED)
+    strlcpy(wifi1_ssid, WiFi.SSID().c_str(), sizeof(wifi1_ssid)); // nom seul, pour Home Assistant
+  jsonSafe(w1Safe, sizeof(w1Safe), wifi1_ssid);
+  jsonSafe(w2Safe, sizeof(w2Safe), wifi2_ssid);
+  jsonSafe(srvSafe, sizeof(srvSafe), mqtt_server);
+  char out[760];
   snprintf(out, sizeof(out),
            "{\"uptime\":%lu,\"reset\":\"%s\",\"heap\":%u,\"heap_min\":%u,"
            "\"rssi\":%d,\"verifiees\":%lu,\"reecritures\":%lu,\"echecs\":%lu,"
            "\"secours\":\"%s\",\"heure_esp\":\"%s\",\"profils_actifs\":%u,"
            "\"profil_secours\":%d,\"ip\":\"%s\",\"ble_occupation\":%d,"
            "\"ble_derniere_s\":%.1f,\"ble_sans_reponse\":%lu,\"wifi\":\"%s\",\"wifi_secours\":%d,"
+           "\"wifi1\":\"%s\",\"wifi2\":\"%s\",\"mqtt_server\":\"%s\",\"mqtt_port\":%d,"
            "\"version\":\"" FW_VERSION "\"}",
            (unsigned long)(millis() / 1000), resetReasonLabel(),
            (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
@@ -760,7 +767,8 @@ void publishDiag() {
            (unsigned long)statRewrites, (unsigned long)statFailed,
            fallbackLabel(), heure, nActifs,
            fbLastProfile >= 0 ? fbLastProfile + 1 : 0, WiFi.localIP().toString().c_str(),
-           bleOccupancyPct, bleLastSessionMs / 1000.0, (unsigned long)bleTimeouts, ssidSafe, wifiOnBackup ? 1 : 0);
+           bleOccupancyPct, bleLastSessionMs / 1000.0, (unsigned long)bleTimeouts, ssidSafe, wifiOnBackup ? 1 : 0,
+           w1Safe, w2Safe, srvSafe, atoi(mqtt_port));
   statePublish("edilkamin/322707E4/diag/state", out, true);
   statePublish("edilkamin/322707E4/ip/state", WiFi.localIP().toString().c_str(), true);
 }
@@ -1626,6 +1634,202 @@ static void wifiWatch() {
   }
 }
 
+// ---------------------------------------------------------------- 2026.12.4 : WiFi et MQTT depuis Home Assistant
+// Ordre {"id", "wifi2": {"ssid","pass"}, "mqtt": {"server","port","user","pass"}, "wifi1": {"ssid","pass"}}
+// recu sur net_config/set (jamais retenu). Mot de passe absent = inchange. Traitement dans loop() :
+// secours, puis serveur MQTT (essai 10 s), puis WiFi principal (essai 30 s) ; un reglage qui ne
+// fonctionne pas est annule. Resultat sur net_config/state (sans aucun mot de passe).
+struct NetCfg {
+  bool has1 = false, has2 = false, hasM = false, p1 = false, p2 = false, pm = false;
+  bool hasServer = false, hasPort = false, hasUser = false;
+  char id[40] = "";
+  char s1[33] = "", w1[65] = "", s2[33] = "", w2[65] = "";
+  char server[40] = "", port[6] = "", user[32] = "", mpass[32] = "";
+};
+NetCfg netCfg;
+bool netCfgPending = false;
+char netResult[400] = "";
+bool netResultPending = false;
+
+static bool netCopy(char *dst, size_t n, JsonVariantConst v) {
+  if (!v.is<const char *>())
+    return false;
+  const char *src = v.as<const char *>();
+  if (strlen(src) >= n)
+    return false;
+  strlcpy(dst, src, n);
+  return true;
+}
+
+// Lecture de l'ordre (appelee par le rappel MQTT) ; false si l'ordre est invalide
+static bool netConfigParse(const byte *message, unsigned int length) {
+  JsonDocument j;
+  if (deserializeJson(j, message, length))
+    return false;
+  NetCfg c;
+  netCopy(c.id, sizeof(c.id), j["id"]);
+  JsonVariantConst w2 = j["wifi2"], m = j["mqtt"], w1 = j["wifi1"];
+  if (!w2.isNull()) {
+    c.has2 = netCopy(c.s2, sizeof(c.s2), w2["ssid"]);
+    c.p2 = netCopy(c.w2, sizeof(c.w2), w2["pass"]);
+    if (!c.has2 || (c.p2 && strlen(c.w2) > 0 && strlen(c.w2) < 8))
+      return false;
+  }
+  if (!m.isNull()) {
+    c.hasServer = netCopy(c.server, sizeof(c.server), m["server"]);
+    if (m["port"].is<int>()) {
+      int port = m["port"].as<int>();
+      if (port < 1 || port > 65535)
+        return false;
+      snprintf(c.port, sizeof(c.port), "%d", port);
+      c.hasPort = true;
+    } else if (!m["port"].isNull()) {
+      c.hasPort = netCopy(c.port, sizeof(c.port), m["port"]) && atoi(c.port) > 0 && atoi(c.port) <= 65535;
+      if (!c.hasPort)
+        return false;
+    }
+    c.hasUser = netCopy(c.user, sizeof(c.user), m["user"]);
+    c.pm = netCopy(c.mpass, sizeof(c.mpass), m["pass"]);
+    c.hasM = c.hasServer || c.hasPort || c.hasUser || c.pm;
+    if (c.hasServer && !c.server[0])
+      return false;
+  }
+  if (!w1.isNull()) {
+    c.has1 = netCopy(c.s1, sizeof(c.s1), w1["ssid"]);
+    c.p1 = netCopy(c.w1, sizeof(c.w1), w1["pass"]);
+    if (!c.has1 || !c.s1[0] || (c.p1 && strlen(c.w1) > 0 && strlen(c.w1) < 8))
+      return false;
+  }
+  netCfg = c;
+  return true;
+}
+
+static void netPublish(const char *state, const char *w2, const char *mq, const char *w1, const char *msg) {
+  char id[40];
+  jsonSafe(id, sizeof(id), netCfg.id);
+  snprintf(netResult, sizeof(netResult),
+           "{\"id\":\"%s\",\"state\":\"%s\",\"wifi2\":\"%s\",\"mqtt\":\"%s\",\"wifi1\":\"%s\",\"message\":\"%s\"}",
+           id, state, w2, mq, w1, msg);
+  netResultPending = true;
+}
+
+static bool mqttTry(unsigned long ms) {
+  mqttClient.disconnect();
+  mqttClient.setServer(mqtt_server, atoi(mqtt_port));
+  unsigned long t0 = millis();
+  while (millis() - t0 < ms) {
+    mqttReconnect();
+    if (mqttClient.connected())
+      return true;
+    delay(1000);
+  }
+  return false;
+}
+
+static void netConfigRun() {
+  netCfgPending = false;
+  const char *r2 = "", *rm = "", *r1 = "";
+  // 1. WiFi de secours (rien a tester : il ne sert que si le principal disparait)
+  if (netCfg.has2) {
+    bool same = strcmp(netCfg.s2, wifi2_ssid) == 0;
+    strlcpy(wifi2_ssid, netCfg.s2, sizeof(wifi2_ssid));
+    if (!wifi2_ssid[0])
+      wifi2_pass[0] = 0;
+    else if (netCfg.p2 || !same)
+      strlcpy(wifi2_pass, netCfg.p2 ? netCfg.w2 : "", sizeof(wifi2_pass));
+    saveConfigKey("w2s", wifi2_ssid);
+    saveConfigKey("w2p", wifi2_pass);
+    if (!wifi2_ssid[0] && wifiOnBackup)
+      r2 = "removed_active"; // le principal sera rejoint ci-dessous ou par la reconnexion automatique
+    else
+      r2 = wifi2_ssid[0] ? "ok" : "removed";
+    if (wifi2_ssid[0] && !wifiOnBackup)
+      wifiReadPrimaryName(); // principal connu avant tout passage sur le secours
+    debugln(String("Wi-Fi de secours (HA) : ") + (wifi2_ssid[0] ? wifi2_ssid : "aucun"));
+  }
+  // 2. Serveur MQTT : essai 10 s, retour a l'ancien sinon
+  if (netCfg.hasM) {
+    char oS[40], oP[6], oU[32], oW[32];
+    strlcpy(oS, mqtt_server, sizeof(oS));
+    strlcpy(oP, mqtt_port, sizeof(oP));
+    strlcpy(oU, mqtt_user, sizeof(oU));
+    strlcpy(oW, mqtt_pass, sizeof(oW));
+    if (netCfg.hasServer)
+      strlcpy(mqtt_server, netCfg.server, sizeof(mqtt_server));
+    if (netCfg.hasPort)
+      strlcpy(mqtt_port, netCfg.port, sizeof(mqtt_port));
+    if (netCfg.hasUser)
+      strlcpy(mqtt_user, netCfg.user, sizeof(mqtt_user));
+    if (netCfg.pm)
+      strlcpy(mqtt_pass, netCfg.mpass, sizeof(mqtt_pass));
+    if (mqttTry(10000)) {
+      saveAllConfig();
+      rm = "ok";
+      debugln(F("Serveur MQTT (HA) : nouveau reglage enregistre"));
+    } else {
+      strlcpy(mqtt_server, oS, sizeof(mqtt_server));
+      strlcpy(mqtt_port, oP, sizeof(mqtt_port));
+      strlcpy(mqtt_user, oU, sizeof(mqtt_user));
+      strlcpy(mqtt_pass, oW, sizeof(mqtt_pass));
+      mqttTry(10000);
+      rm = "reverted";
+      debugln(F("Serveur MQTT (HA) : injoignable, retour a l'ancien reglage"));
+    }
+  }
+  // 3. WiFi principal : essai 30 s en memoire vive, enregistre seulement s'il fonctionne
+  if (netCfg.has1) {
+    if (!wifiOnBackup)
+      wifiReadPrimaryName();
+    char oS[33], oW[65];
+    strlcpy(oS, wifi1_ssid, sizeof(oS));
+    strlcpy(oW, wifi1_pass, sizeof(oW));
+    bool wasBackup = wifiOnBackup;
+    const char *pass = netCfg.p1 ? netCfg.w1 : oW;
+    char nW[65];
+    strlcpy(nW, pass, sizeof(nW));
+    if (strcmp(netCfg.s1, oS) == 0 && strcmp(nW, oW) == 0 && !wasBackup) {
+      r1 = "unchanged";
+    } else {
+      mqttClient.disconnect();
+      wifiJoinRam(netCfg.s1, nW);
+      if (wifiWait(30000)) {
+        // reseau valide : memorise en flash comme reseau principal (sans nouvelle connexion)
+        wifi_config_t conf;
+        if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK) {
+          esp_wifi_set_storage(WIFI_STORAGE_FLASH);
+          esp_wifi_set_config(WIFI_IF_STA, &conf);
+        }
+        strlcpy(wifi1_ssid, netCfg.s1, sizeof(wifi1_ssid));
+        strlcpy(wifi1_pass, nW, sizeof(wifi1_pass));
+        wifiOnBackup = false;
+        r1 = "ok";
+        debugln(String("Wi-Fi principal (HA) : ") + wifi1_ssid);
+      } else {
+        if (wasBackup && wifi2_ssid[0]) {
+          wifiJoinBackup();
+        } else if (oS[0]) {
+          wifiJoinRam(oS, oW);
+          wifiOnBackup = false;
+        }
+        if (!wifiWait(20000) && wifi2_ssid[0] && !wasBackup) {
+          wifiJoinBackup();
+          wifiWait(20000);
+        }
+        r1 = "reverted";
+        debugln(F("Wi-Fi principal (HA) : nouveau reseau injoignable, retour a l'ancien"));
+      }
+      wifiLostAt = 0;
+      wifiLastTry = millis();
+    }
+  } else if (netCfg.has2 && !wifi2_ssid[0] && wifiOnBackup) {
+    wifiJoinPrimary(); // secours supprime alors qu'il etait utilise
+    wifiWait(20000);
+  }
+  bool reverted = strcmp(rm, "reverted") == 0 || strcmp(r1, "reverted") == 0;
+  netPublish(reverted ? "reverted" : "ok", r2, rm, r1, "");
+  memset(&netCfg, 0, sizeof(netCfg)); // aucun mot de passe garde en memoire
+}
+
 static void jsonSafe(char *dst, size_t n, const char *src) {
   size_t j = 0;
   for (size_t i = 0; src[i] && j + 1 < n; i++)
@@ -1828,6 +2032,19 @@ void mqttCallback(String topic, byte *message, unsigned int length) {
     otaPending = true;
     return;
   }
+  // 2026.12.4 : WiFi et MQTT envoyes par Home Assistant (traites dans loop)
+  if (topic == "edilkamin/322707E4/net_config/set") {
+    if (netCfgPending)
+      return;
+    if (netConfigParse(message, length)) {
+      netCfgPending = true;
+      mqttClient.publish("edilkamin/322707E4/net_config/state", (String("{\"id\":\"") +
+                         String(netCfg.id).substring(0, 39) + "\",\"state\":\"testing\"}").c_str(), false);
+    } else {
+      mqttClient.publish("edilkamin/322707E4/net_config/state", "{\"state\":\"invalid\"}", false);
+    }
+    return;
+  }
   if (topic == "edilkamin/322707E4/web_password/set") {
     if (length == 0) // message vide : effacement du message retenu, ignore
       return;
@@ -2012,7 +2229,8 @@ void mqttReconnect() {
         "edilkamin/322707E4/relax/set", "edilkamin/322707E4/automatic_mode/set",
         "edilkamin/322707E4/chrono_mode/set", "edilkamin/322707E4/standby/set",
         "edilkamin/322707E4/bluetooth/set", "edilkamin/322707E4/fan2_mode/set",
-        "edilkamin/322707E4/web_password/set", "edilkamin/322707E4/ota/set"};
+        "edilkamin/322707E4/web_password/set", "edilkamin/322707E4/ota/set",
+        "edilkamin/322707E4/net_config/set"};
     for (const char *t : setTopics)
       mqttClient.publish(t, "", true);
     debugln(F("Connected. Subscripting to topics..."));
@@ -2036,6 +2254,7 @@ void mqttReconnect() {
     mqttClient.subscribe("edilkamin/322707E4/fan2_mode/set", true);
     mqttClient.subscribe("edilkamin/322707E4/web_password/set", true);
     mqttClient.subscribe("edilkamin/322707E4/ota/set", true);
+    mqttClient.subscribe("edilkamin/322707E4/net_config/set", true); // 2026.12.4
 
     debugln("Publishing Autodiscover Config to HA...");
     mqttClient.publish("homeassistant/climate/edilkamin_322707E4/config",
@@ -2426,6 +2645,13 @@ void loop() {
   web.handleClient(); // 2026.11.2 : page web
   if (otaPending) // 2026.11.2 : mise a jour demandee par Home Assistant
     otaRun();
+  if (netCfgPending) // 2026.12.4 : WiFi et MQTT envoyes par Home Assistant
+    netConfigRun();
+  if (netResultPending && mqttClient.connected()) {
+    netResultPending = !mqttClient.publish("edilkamin/322707E4/net_config/state", netResult, false);
+    if (!netResultPending)
+      msLastDiag = 0; // diagnostic (reseau, serveur) republie aussitot
+  }
 
   // Telnet-Terminal
   switch (TelnetStream.read()) {

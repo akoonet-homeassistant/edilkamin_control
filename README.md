@@ -86,6 +86,8 @@ Trois étapes : le firmware de l'ESP32, l'intégration, puis sa configuration.
 
 ![WiFi de secours](docs/screenshots/page_web_wifi_secours.png)
 
+- **WiFi et MQTT depuis Home Assistant** (firmware 2026.12.4) : WiFi principal, WiFi de secours et serveur MQTT se changent depuis les options de l'intégration (voir **4. WiFi et MQTT de l'ESP32**), avec essai et retour à l'ancien réglage.
+
 ![Page web de l'ESP32](docs/screenshots/page_web_esp32.png)
 
 **Sans la page d'installation** (installation manuelle avec [esptool](https://docs.espressif.com/projects/esptool/)), avec les fichiers du dossier [`webflash`](webflash) :
@@ -146,7 +148,18 @@ Si vous aviez ajouté le dépôt dans les **Dépôts personnalisés** de HACS, v
    - **Suivi Stock Pellet** et **sacs versés par remplissage** (affichés seulement si Suivi Stock Pellet est installé).
    - **Mode observation**.
 
-Toutes les options se modifient ensuite par **Configurer**.
+Toutes les options se modifient ensuite par **Configurer** → **Réglages de l'intégration**.
+
+#### 4. WiFi et MQTT de l'ESP32 depuis Home Assistant
+
+**Configurer** → **ESP32 : WiFi et MQTT** (intégration 2026.12.5, firmware 2026.12.4 ou plus récent) : WiFi principal, WiFi de secours (nom vide = aucun) et serveur MQTT (adresse, port, utilisateur, mot de passe).
+
+- Les noms des réseaux et le serveur sont lus sur l'ESP32. Seuls les champs modifiés sont envoyés ; un mot de passe laissé vide garde l'actuel.
+- Ordre d'application : WiFi de secours, puis serveur MQTT (essai 10 s), puis WiFi principal (essai 30 s). Un réglage qui ne fonctionne pas est annulé et l'ESP32 revient à l'ancien ; le résultat s'affiche dans une notification.
+- Les mots de passe ne sont enregistrés ni dans Home Assistant ni sur le serveur MQTT (message non retenu) ; ils circulent en clair sur le réseau local si le serveur MQTT n'utilise pas TLS.
+- Un serveur MQTT différent de celui de Home Assistant demande de cocher « Je change aussi le serveur MQTT de Home Assistant » : sur un autre serveur, l'ESP32 n'apparaît plus dans Home Assistant tant que Home Assistant n'utilise pas aussi ce serveur.
+
+![ESP32 : WiFi et MQTT](docs/screenshots/options_esp32_wifi_mqtt.png)
 
 ### Carte
 
@@ -163,7 +176,10 @@ climate: climate.poele
 |---|---|
 | ![Carte](docs/screenshots/carte.png) | ![Carte sombre](docs/screenshots/carte_sombre.png) |
 
-- **Thermostat** : cadran comme la commande de thermostat de Home Assistant (température actuelle, arc jusqu'à la consigne, Chauffage / Éteint, boutons − / +).
+- **Thermostat** : cadran comme la commande de thermostat de Home Assistant (température actuelle, arc jusqu'à la consigne, Chauffage / En veille / Éteint, boutons − / +).
+- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). Un appui sur « En veille » demande « Éteindre ? » puis l'arrête vraiment.
+
+  ![Allumé, En veille, Éteint](docs/screenshots/bouton_etats.png)
 - **Thermomètre** : un capteur de température choisi dans l'éditeur s'affiche sous le titre (« Salon : 21,6°C ») ; un appui ouvre sa fiche.
 - **Image du poêle** : choisie dans l'éditeur visuel de la carte. Les flammes, les ventilateurs et l'écran s'animent selon l'état du poêle.
 
@@ -237,6 +253,7 @@ Les identifiants dépendent du nom de l'entrée (ici « Poêle »).
 |---|---|
 | `switch.poele_programmation` | Programmation activée |
 | `select.poele_programmation_forcee` | Automatique, ou programmation forcée jusqu'au prochain changement de plage |
+| `sensor.poele_etat_du_poele` | État du poêle : `on` (allumé), `standby` (en veille : arrêté par son Stand-by, il repartira seul), `off` (éteint) |
 | `sensor.poele_programmation_en_cours` | Programmation appliquée (attributs `profile`, `substitution`, `occupied`, `presence` (état de chaque entité de présence), `resync`, `observe`, `holiday_calendar`, `holiday_today`, `holidays`) |
 | `sensor.poele_prochain_changement` | Prochain début ou fin de plage |
 | `sensor.poele_dernier_allumage` | Dernier allumage (attribut `history` : allumages des 3 derniers jours, début et arrêt) |
@@ -291,6 +308,7 @@ Message retenu, QoS 1 : `{"v":2,"p":[{"a":1,"d":390,"f":510,"c":205,"m":0,"pu":0
 
 - Le format `v2` du planning de secours demande le firmware Edilkamin Control 2026.11.1 ou plus récent ; avec akoonet-13, choisir `v1`.
 - Les programmations existantes faites avec des entrées (input_*) ne sont pas importées automatiquement : utiliser le service `add_profile`.
+- État « En veille » : un arrêt fait avec la télécommande ou sur le poêle n'est pas vu par Home Assistant ; Stand-by activé, il est pris pour une mise en veille.
 
 ---
 
@@ -371,6 +389,8 @@ Three steps: the ESP32 firmware, the integration, then its configuration.
 
 ![Backup WiFi](docs/screenshots/page_web_wifi_secours.png)
 
+- **WiFi and MQTT from Home Assistant** (firmware 2026.12.4): main WiFi, backup WiFi and MQTT server can be changed from the integration options (see **4. ESP32 WiFi and MQTT**), with a test and return to the previous setting.
+
 ![ESP32 web page](docs/screenshots/page_web_esp32.png)
 
 **Without the install page** (manual install with [esptool](https://docs.espressif.com/projects/esptool/)), using the files of the [`webflash`](webflash) folder:
@@ -431,7 +451,18 @@ If you had added the repository to HACS **Custom repositories**, you can remove 
    - **Suivi Stock Pellet** and **bags poured per refill** (shown only when Suivi Stock Pellet is installed).
    - **Observe mode**.
 
-All options can be changed later with **Configure**.
+All options can be changed later with **Configure** → **Integration settings**.
+
+#### 4. ESP32 WiFi and MQTT from Home Assistant
+
+**Configure** → **ESP32: WiFi and MQTT** (integration 2026.12.5, firmware 2026.12.4 or newer): main WiFi, backup WiFi (empty name = none) and MQTT server (address, port, user, password).
+
+- Network names and the server are read from the ESP32. Only changed fields are sent; a password left empty keeps the current one.
+- Order: backup WiFi, then MQTT server (10 s test), then main WiFi (30 s test). A setting that does not work is cancelled and the ESP32 goes back to the previous one; the result is shown in a notification.
+- Passwords are stored neither in Home Assistant nor on the MQTT server (message not retained); they travel in clear text on the local network if the MQTT server does not use TLS.
+- An MQTT server other than Home Assistant's requires ticking “I am also changing Home Assistant's MQTT server”: on another server, the ESP32 disappears from Home Assistant until Home Assistant uses that server too.
+
+![ESP32: WiFi and MQTT](docs/screenshots/options_esp32_wifi_mqtt.png)
 
 ### Card
 
@@ -448,7 +479,10 @@ climate: climate.stove
 |---|---|
 | ![Card](docs/screenshots/carte.png) | ![Dark card](docs/screenshots/carte_sombre.png) |
 
-- **Thermostat**: dial like Home Assistant's thermostat control (current temperature, arc up to the setpoint, Heat / Off, − / + buttons).
+- **Thermostat**: dial like Home Assistant's thermostat control (current temperature, arc up to the setpoint, Heat / Standby / Off, − / + buttons).
+- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). Tapping “Standby” asks “Turn off?” and then really stops it.
+
+  ![On, Standby, Off](docs/screenshots/bouton_etats.png)
 - **Thermometer**: a temperature sensor chosen in the editor is shown under the title (“Living room: 21.6°C”); a tap opens its details.
 - **Stove picture**: chosen in the card's visual editor. Flames, fans and display follow the stove state.
 
@@ -522,6 +556,7 @@ The entity IDs depend on the entry name and on the Home Assistant language (show
 |---|---|
 | `switch.stove_schedule` | Scheduling enabled |
 | `select.stove_forced_schedule` | Automatic, or a schedule forced until the next slot change |
+| `sensor.stove_stove_state` | Stove state: `on`, `standby` (stopped by its Standby, it will relight by itself), `off` |
 | `sensor.stove_current_schedule` | Applied schedule (attributes `profile`, `substitution`, `occupied`, `presence` (state of each presence entity), `resync`, `observe`, `holiday_calendar`, `holiday_today`, `holidays`) |
 | `sensor.stove_next_change` | Next slot start or end |
 | `sensor.stove_last_ignition` | Last ignition (attribute `history`: ignitions of the last 3 days, start and stop) |
@@ -576,6 +611,7 @@ Retained message, QoS 1: `{"v":2,"p":[{"a":1,"d":390,"f":510,"c":205,"m":0,"pu":
 
 - The `v2` fallback schedule format needs the Edilkamin Control firmware 2026.11.1 or newer; with akoonet-13, choose `v1`.
 - Existing schedules built with helpers (input_*) are not imported automatically: use the `add_profile` service.
+- “Standby” state: a stop made with the remote control or on the stove is not seen by Home Assistant; with Standby on, it is taken for a standby stop.
 
 ---
 

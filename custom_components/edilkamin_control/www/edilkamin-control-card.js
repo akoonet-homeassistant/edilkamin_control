@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.4";
+const ECC_VERSION = "2026.12.5";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -16,7 +16,7 @@ const ECC_I18N = {
     title: "Poêle",
     off: "Éteint", ignition: "Allumage", on: "En chauffe", shutdown: "Extinction",
     alarm: "Alarme", standby_wait: "En veille (Stand-by)", unknown: "Inconnu", unavailable: "Indisponible",
-    lit: "Allumé", unlit: "Éteint", confirm_on: "Allumer ?", confirm_off: "Éteindre ?",
+    lit: "Allumé", unlit: "Éteint", asleep: "En veille", confirm_on: "Allumer ?", confirm_off: "Éteindre ?",
     power: "Puissance", power_auto: "Auto", in_progress: "en cours",
     setpoint: "Consigne", room: "Ambiante", current_temp: "Température actuelle", hvac_heat: "Chauffage", hvac_off: "Éteint", fans: "Ventilation & modes",
     fan1: "Ventilation 1", fan2: "Ventilation 2", relax: "Relax (silence)", standby: "Stand-by",
@@ -53,7 +53,7 @@ const ECC_I18N = {
     title: "Stove",
     off: "Off", ignition: "Igniting", on: "Heating", shutdown: "Shutting down",
     alarm: "Alarm", standby_wait: "Standby (waiting)", unknown: "Unknown", unavailable: "Unavailable",
-    lit: "On", unlit: "Off", confirm_on: "Turn on?", confirm_off: "Turn off?",
+    lit: "On", unlit: "Off", asleep: "Standby", confirm_on: "Turn on?", confirm_off: "Turn off?",
     power: "Power", power_auto: "Auto", in_progress: "now",
     setpoint: "Setpoint", room: "Room", current_temp: "Current temperature", hvac_heat: "Heat", hvac_off: "Off", fans: "Fans & modes",
     fan1: "Fan 1", fan2: "Fan 2", relax: "Relax (silent)", standby: "Standby",
@@ -113,6 +113,7 @@ const ECC_DEVICE_KEYS = {
 const ECC_PLANNER_KEYS = {
   planning: "planning",            // switch : programmation activée
   current_profile: "current_profile", // sensor : nom du profil appliqué
+  stove_state: "stove_state",      // sensor : on (allumé) / standby (en veille) / off (éteint)
   forced_profile: "forced_profile",   // select : Automatique / Profil 1..n
   override: "override",            // switch : dérogation de consigne (attribut reference)
   manual: "manual_settings",       // switch : réglages manuels (attribut until)
@@ -281,6 +282,13 @@ class EdilkaminControlCard extends HTMLElement {
     return "ignition";
   }
 
+  // Allumé, en veille (Stand-by : il repartira seul) ou éteint
+  _stoveState() {
+    const v = this._v("stove_state");
+    if (["on", "standby", "off"].includes(v)) return v;
+    return this._isOn() ? "on" : "off";
+  }
+
   _isOn() {
     const ph = this._phase();
     return this._v("climate") === "heat" || ["on", "ignition", "shutdown"].includes(ph);
@@ -337,7 +345,7 @@ class EdilkaminControlCard extends HTMLElement {
   _header() {
     const ph = this._phase(), clim = this._s("climate"), a = clim?.attributes || {};
     const sb = this._v("standby") === "on";
-    const veille = this._v("climate") === "heat" && sb && ph === "off";
+    const veille = (this._v("climate") === "heat" && sb && ph === "off") || (ph === "off" && this._v("stove_state") === "standby");
     const ST = { off: ["off", "var(--secondary-text-color)"], ignition: ["ignition", "#ffb74d"], on: ["on", "#ff7043"],
       shutdown: ["shutdown", "#ffb74d"], alarm: ["alarm", "#e53935"], unknown: ["unknown", "#9e9e9e"], unavailable: ["unavailable", "#9e9e9e"] };
     let [stk, stc] = ST[ph] || ST.unknown;
@@ -370,7 +378,7 @@ class EdilkaminControlCard extends HTMLElement {
       : `V1 ${lbl(a.fan_mode)}${rf("real_fan1")}${this._resolved.fan2 ? ` · V2 ${lbl(fan2)}${rf("real_fan2")}` : ""}`;
     const low = this._v("pellet") === "Empty";
 
-    const on = this._isOn();
+    const ss = this._stoveState(), on = ss === "on", asleep = ss === "standby";
     const conf = this._confirm === "power";
     return `
     <div class="head">
@@ -382,9 +390,9 @@ class EdilkaminControlCard extends HTMLElement {
       <div class="infos">${puis}<br>${ventil}${low ? `<br><span class="red">⚠ ${this._t("pellets_low")}</span>` : ""}</div>
     </div>
     <div class="row2">
-      <button class="btn ${on ? "hot" : ""} ${conf ? "confirm" : ""}" data-act="power">
-        <ha-icon icon="${on ? "mdi:fire" : "mdi:fire-off"}"></ha-icon>
-        <span>${conf ? this._t(on ? "confirm_off" : "confirm_on") : this._t(on ? "lit" : "unlit")}</span>
+      <button class="btn ${on ? "hot" : asleep ? "asleep" : ""} ${conf ? "confirm" : ""}" data-act="power">
+        <ha-icon icon="${on ? "mdi:fire" : asleep ? "mdi:sleep" : "mdi:fire-off"}"></ha-icon>
+        <span>${conf ? this._t(on || asleep ? "confirm_off" : "confirm_on") : this._t(on ? "lit" : asleep ? "asleep" : "unlit")}</span>
       </button>
       ${this._resolved.planning || this._resolved.profiles.length ? `<button class="btn" data-act="page" data-page="list">
         <ha-icon icon="mdi:calendar-edit"></ha-icon><span>${this._t("manage")}</span>
@@ -433,7 +441,7 @@ class EdilkaminControlCard extends HTMLElement {
     const txt = hasT ? this._fmt(target, dec) : "—";
     const sepAt = Math.max(txt.lastIndexOf(","), txt.lastIndexOf("."));
     const ent = sepAt > 0 ? txt.slice(0, sepAt) : txt, frac = sepAt > 0 ? txt.slice(sepAt) : "";
-    const label = this._t(heat ? "hvac_heat" : "hvac_off");
+    const label = this._t(heat ? "hvac_heat" : this._stoveState() === "standby" ? "asleep" : "hvac_off");
     return `
       <div class="curt"><small>${this._t("current_temp")}</small><b>${hasC ? this._fmt(cur) : "—"} °C</b></div>
       <div class="dial">
@@ -1142,7 +1150,7 @@ class EdilkaminControlCard extends HTMLElement {
       case "power":
         if (this._confirm === "power") {
           this._confirm = null;
-          this._call("climate", "set_hvac_mode", { entity_id: clim, hvac_mode: this._isOn() ? "off" : "heat" });
+          this._call("climate", "set_hvac_mode", { entity_id: clim, hvac_mode: this._stoveState() === "off" ? "heat" : "off" });
         } else {
           this._confirm = "power";
           clearTimeout(this._ct);
@@ -1328,6 +1336,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .btn { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px; border-radius: 12px; background: var(--ecc-soft); font-size: 13px; font-weight: 600; text-align: left; }
 .btn ha-icon { color: var(--secondary-text-color); }
 .btn.hot { background: rgba(240,107,33,.12); color: var(--ecc-accent); } .btn.hot ha-icon { color: var(--ecc-accent); }
+.btn.asleep { background: rgba(255,171,64,.14); color: #ffab40; } .btn.asleep ha-icon { color: #ffab40; }
 .btn.confirm { background: rgba(229,57,53,.15); color: #e53935; } .btn.confirm ha-icon { color: #e53935; }
 .btn.act { background: rgba(240,107,33,.12); } .btn.act ha-icon { color: var(--ecc-accent); }
 .btn .dot { margin-left: auto; width: 10px; height: 10px; border-radius: 50%; background: rgba(127,127,127,.35); }

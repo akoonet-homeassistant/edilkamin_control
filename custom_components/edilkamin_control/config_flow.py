@@ -224,9 +224,132 @@ class EdilkaminControlConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class EdilkaminControlOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Menu : réglages de l'intégration ou WiFi et MQTT de l'ESP32."""
+        return self.async_show_menu(step_id="init", menu_options=["settings", "esp_network"])
+
+    async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=clean(user_input))
         current = {**self.config_entry.data, **self.config_entry.options}
         for k, v in detect_logs(self.hass).items():
             current[k] = current.get(k) or v
-        return self.async_show_form(step_id="init", data_schema=entities_schema(self.hass, current))
+        return self.async_show_form(step_id="settings", data_schema=entities_schema(self.hass, current))
+
+    async def async_step_esp_network(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """WiFi principal, WiFi de secours et serveur MQTT de l'ESP32, envoyés par MQTT et testés par l'ESP32."""
+        ctl = getattr(self.config_entry, "runtime_data", None)
+        if ctl is None:
+            return self.async_abort(reason="esp_unavailable")
+        if not ctl.esp_base():
+            return self.async_abort(reason="esp_no_topic")
+        if not ctl.esp_available() or not ctl.esp_version:
+            return self.async_abort(reason="esp_unavailable")
+        if not ctl.esp_supports_net():
+            return self.async_abort(reason="esp_too_old", description_placeholders={"version": ctl.esp_version})
+        diag = ctl.esp_diag
+        ha_broker, ha_user = ha_mqtt_broker(self.hass)
+        cur = {
+            NET_WIFI1_SSID: diag.get("wifi1") or (diag.get("wifi") if not diag.get("wifi_secours") else "") or "",
+            NET_WIFI2_SSID: diag.get("wifi2") or "",
+            NET_MQTT_SERVER: diag.get("mqtt_server") or ha_broker or "",
+            NET_MQTT_PORT: int(diag.get("mqtt_port") or 1883),
+            NET_MQTT_USER: ha_user or "",
+        }
+        errors: dict[str, str] = {}
+        values = dict(cur)
+        confirm = False
+        if user_input is not None:
+            values = {**cur, **{k: v for k, v in user_input.items() if not k.endswith("_pass")}}
+            payload, err = net_payload(cur, user_input)
+            server = str(user_input.get(NET_MQTT_SERVER) or "").strip()
+            moved = "mqtt" in payload and server.lower() != str(cur[NET_MQTT_SERVER]).lower() and (
+                not ha_broker or server.lower() != ha_broker.lower())
+            if err:
+                errors["base"] = err
+            elif not payload:
+                errors["base"] = "nothing_changed"
+            elif moved and not user_input.get(NET_CONFIRM_MOVE):
+                errors["base"] = "mqtt_server_moved"
+                confirm = True
+            else:
+                await ctl.async_send_net_config(payload)
+                return self.async_abort(reason="net_sent")
+        return self.async_show_form(
+            step_id="esp_network", data_schema=net_schema(values, confirm), errors=errors,
+            description_placeholders={"ha_broker": ha_broker or "?", "version": ctl.esp_version or "?"})
+
+
+# ---------------------------------------------------------------- ESP32 : WiFi et MQTT
+NET_WIFI1_SSID, NET_WIFI1_PASS = "wifi1_ssid", "wifi1_pass"
+NET_WIFI2_SSID, NET_WIFI2_PASS = "wifi2_ssid", "wifi2_pass"
+NET_MQTT_SERVER, NET_MQTT_PORT, NET_MQTT_USER, NET_MQTT_PASS = "mqtt_server", "mqtt_port", "mqtt_user", "mqtt_pass"
+NET_CONFIRM_MOVE = "mqtt_confirm_move"
+
+
+def ha_mqtt_broker(hass: HomeAssistant) -> tuple[str | None, str | None]:
+    """Serveur et utilisateur MQTT de Home Assistant (intégration MQTT)."""
+    for e in hass.config_entries.async_entries("mqtt"):
+        return e.data.get("broker"), e.data.get("username")
+    return None, None
+
+
+def net_schema(v: dict[str, Any], confirm: bool) -> vol.Schema:
+    text = selector.TextSelector()
+    pwd = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+    schema: dict = {
+        vol.Required(NET_WIFI1_SSID, default=v.get(NET_WIFI1_SSID) or ""): text,
+        vol.Optional(NET_WIFI1_PASS): pwd,
+        vol.Optional(NET_WIFI2_SSID, description={"suggested_value": v.get(NET_WIFI2_SSID) or ""}): text,
+        vol.Optional(NET_WIFI2_PASS): pwd,
+        vol.Required(NET_MQTT_SERVER, default=v.get(NET_MQTT_SERVER) or ""): text,
+        vol.Required(NET_MQTT_PORT, default=int(v.get(NET_MQTT_PORT) or 1883)): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=1, max=65535, step=1, mode=selector.NumberSelectorMode.BOX)),
+        vol.Optional(NET_MQTT_USER, description={"suggested_value": v.get(NET_MQTT_USER) or ""}): text,
+        vol.Optional(NET_MQTT_PASS): pwd,
+    }
+    if confirm:
+        schema[vol.Optional(NET_CONFIRM_MOVE, default=False)] = selector.BooleanSelector()
+    return vol.Schema(schema)
+
+
+def net_payload(cur: dict[str, Any], ui: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Seuls les réglages modifiés sont envoyés ; un mot de passe laissé vide garde l'actuel."""
+    out: dict[str, Any] = {}
+
+    def s(key: str) -> str:
+        return str(ui.get(key) or "").strip()
+
+    def wifi_pass_ok(p: str) -> bool:
+        return not p or 8 <= len(p) <= 63
+
+    w1, p1 = s(NET_WIFI1_SSID), str(ui.get(NET_WIFI1_PASS) or "")
+    w2, p2 = s(NET_WIFI2_SSID), str(ui.get(NET_WIFI2_PASS) or "")
+    if not w1 or len(w1.encode()) > 32 or len(w2.encode()) > 32:
+        return {}, "wifi_ssid_invalid"
+    if not wifi_pass_ok(p1) or not wifi_pass_ok(p2):
+        return {}, "wifi_pass_invalid"
+    if w2 and w2 == w1:
+        return {}, "wifi_same"
+    if w2 != (cur.get(NET_WIFI2_SSID) or "") or p2:
+        out["wifi2"] = {"ssid": w2, **({"pass": p2} if p2 else {})}
+    server, user, mp = s(NET_MQTT_SERVER), s(NET_MQTT_USER), str(ui.get(NET_MQTT_PASS) or "")
+    try:
+        port = int(float(ui.get(NET_MQTT_PORT) or 1883))
+    except (TypeError, ValueError):
+        port = 0
+    if not server or len(server) > 39 or not 0 < port < 65536 or len(user) > 31 or len(mp) > 31:
+        return {}, "mqtt_invalid"
+    m: dict[str, Any] = {}
+    if server != (cur.get(NET_MQTT_SERVER) or ""):
+        m["server"] = server
+    if port != int(cur.get(NET_MQTT_PORT) or 1883):
+        m["port"] = port
+    if user != (cur.get(NET_MQTT_USER) or "") or mp:
+        m["user"] = user
+    if mp:
+        m["pass"] = mp
+    if m:
+        out["mqtt"] = m
+    if w1 != (cur.get(NET_WIFI1_SSID) or "") or p1:
+        out["wifi1"] = {"ssid": w1, **({"pass": p1} if p1 else {})}
+    return out, None

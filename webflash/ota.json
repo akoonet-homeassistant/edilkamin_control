@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "url": "firmware.bin",
-  "md5": "fbb335a8981a3404fd008cc4a9a62d8b",
+  "md5": "8c607ccde6423fc4b46f7f47584c049a",
   "release_url": "https://akoonet-homeassistant.github.io/edilkamin_control/webflash/",
-  "summary": "Heure du poêle décodée et écart de son horloge avec l'heure réelle (nouveaux capteurs « Heure du poêle » et « Écart de l'horloge du poêle », aussi sur la page web) ; capteurs « Horloge du poêle (brut) » et « Horodatage des trames du poêle » retirés ; lien www.akoonet.com en bas de la page web."
+  "summary": "WiFi principal, WiFi de secours et serveur MQTT modifiables depuis les options d'Edilkamin Control (Configurer → ESP32 : WiFi et MQTT, intégration 2026.12.5) : chaque changement est testé et annulé s'il ne fonctionne pas ; résultat dans une notification."
 }

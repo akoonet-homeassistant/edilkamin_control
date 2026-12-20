@@ -6,6 +6,12 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 
 *English version below.*
 
+## 2026.12.4
+- **WiFi et MQTT depuis Home Assistant.** WiFi principal, WiFi de secours et serveur MQTT (adresse, port, utilisateur, mot de passe) se changent depuis les options d'Edilkamin Control (**Configurer → ESP32 : WiFi et MQTT**, intégration 2026.12.5).
+  - Ordre d'application : WiFi de secours, puis serveur MQTT (essai 10 s), puis WiFi principal (essai 30 s en mémoire vive, enregistré seulement s'il fonctionne). Un réglage qui ne fonctionne pas est annulé : l'ESP32 revient à l'ancien.
+  - Résultat renvoyé à Home Assistant (notification), sans aucun mot de passe. L'ordre n'est jamais retenu sur le serveur MQTT.
+- Diagnostic : noms du WiFi principal et du WiFi de secours, adresse et port du serveur MQTT (pour pré-remplir le formulaire ; ni utilisateur ni mot de passe).
+
 ## 2026.12.3
 - **Heure du poêle.** L'horloge du poêle, lue toutes les 10 min, est maintenant décodée : nouveaux capteurs « Heure du poêle » (date et heure) et « Écart de l'horloge du poêle » (en secondes, positif quand le poêle avance), aussi affichés sur la page web de l'ESP32 (écart en rouge à partir de 5 min).
 - Capteurs « Horloge du poêle (brut) » et « Horodatage des trames du poêle » retirés (ce dernier ne lisait pas l'horloge).
@@ -64,6 +70,12 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 Version history of the Edilkamin Control ESP32 firmware. Install it from the [install page](https://akoonet-homeassistant.github.io/edilkamin_control/webflash/) or, since 2026.11.2, remotely from Home Assistant (**Settings → Updates → ESP32 firmware**).
 
 These versions are not GitHub releases: the repository releases are the integration's (HACS).
+
+## 2026.12.4
+- **WiFi and MQTT from Home Assistant.** Main WiFi, backup WiFi and MQTT server (address, port, user, password) can be changed from the Edilkamin Control options (**Configure → ESP32: WiFi and MQTT**, integration 2026.12.5).
+  - Order: backup WiFi, then MQTT server (10 s test), then main WiFi (30 s test in RAM, saved only if it works). A setting that does not work is cancelled: the ESP32 goes back to the previous one.
+  - Result sent back to Home Assistant (notification), without any password. The order is never retained on the MQTT server.
+- Diagnostics: main and backup WiFi names, MQTT server address and port (to prefill the form; neither user nor password).
 
 ## 2026.12.3
 - **Stove time.** The stove clock, read every 10 min, is now decoded: new “Heure du poêle” (date and time) and “Écart de l'horloge du poêle” (seconds, positive when the stove is ahead) sensors, also shown on the ESP32 web page (offset in red from 5 min).

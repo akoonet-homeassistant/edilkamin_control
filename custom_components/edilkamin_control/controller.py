@@ -96,6 +96,10 @@ from .const import (
     STATUS_NOT_BURNING,
     ALARM_HISTORY,
     STATUS_OFF,
+    STOVE_OFF,
+    STOVE_ON,
+    STOVE_STANDBY,
+    OFF_ORDER_GUARD,
     STATUS_OK,
     STATUS_STOPPING,
     STATUS_UNAVAILABLE,
@@ -164,6 +168,7 @@ def profile_matches(profile: dict, now: datetime, day_in: Callable[[list[int], d
 
 
 ESP_OFF_VERSION = (2026, 12, 1)  # firmware qui connaît le mode Arrêt ("m": 2)
+ESP_NET_VERSION = (2026, 12, 4)  # firmware qui accepte WiFi et MQTT envoyés depuis Home Assistant
 
 
 class EdilkaminController:
@@ -191,12 +196,15 @@ class EdilkaminController:
         self._ignite_unsub = None
         self._sb_watch: str | None = None  # Stand-by repris par l'intégration : allumage dès que l'ambiante passe sous la consigne
         self._ignite_tries = 0
+        self._off_order_at: datetime | None = None  # dernier ordre d'arrêt (intégration ou utilisateur)
         self._win_open_unsub = None   # coupure en attente (fenêtre ouverte depuis moins que le délai)
         self._win_close_unsub = None  # reprise en attente (fenêtres refermées depuis moins que le délai)
         self.window_cut_at: datetime | None = None
         self.window_resume_at: datetime | None = None
         self.esp_back_at: datetime | None = None
         self.esp_version: str | None = None  # version du firmware de l'ESP32 (sujet ota/state)
+        self.esp_diag: dict[str, Any] = {}  # diagnostic de l'ESP32 (sujet diag/state) : réseaux, serveur MQTT
+        self.net_request: dict[str, Any] | None = None  # dernier envoi WiFi / MQTT (sans mot de passe)
         self._sched_unsub = None
         self._save_unsub = None
         self.last_apply: datetime | None = None
@@ -249,6 +257,7 @@ class EdilkaminController:
             "window_heat": False,      # le poêle était allumé au moment de la coupure
             "window_override": False,  # rallumé à la main fenêtre ouverte : pas de nouvelle coupure avant fermeture
             "window_since": None,
+            "veille": False,           # poêle arrêté par son Stand-by (consigne atteinte) : il repartira seul
             **data.get("state", {}),
         }
         self.ignitions = list(data.get("ignitions") or [])
@@ -721,6 +730,7 @@ class EdilkaminController:
             self._log(f"Observation : {domain}.{service} {json.dumps({k: v for k, v in data.items() if k != 'entity_id'}, ensure_ascii=False)}",
                       data.get("entity_id"))
             return
+        self._note_order(domain, service, data)
         try:
             await self.hass.services.async_call(domain, service, data, blocking=True)
         except Exception as err:  # noqa: BLE001
@@ -848,6 +858,10 @@ class EdilkaminController:
         if (eid == self.ent(CONF_CLIMATE) and self.state["window"] and old is not None
                 and old.state == "off" and new.state == "heat" and new.context and new.context.user_id):
             self._window_override()
+        if eid == self.ent(CONF_CLIMATE) and old is not None and old.state != new.state:
+            self._track_veille(old, new)
+        elif eid == self.ent(CONF_STANDBY) and new.state == "off" and self.state.get("veille"):
+            self._set_veille(False)
         if eid == self.ent(CONF_CLIMATE) and self._sb_watch:
             self.hass.async_create_task(self._check_sb_watch())
         if eid == self.ent(CONF_CLIMATE):
@@ -891,6 +905,9 @@ class EdilkaminController:
             elif service == "set_preset_mode":
                 self._manual_request("preset", data.get("preset_mode"))
             elif service in ("set_hvac_mode", "turn_on", "turn_off", "toggle"):
+                if service == "turn_off" or data.get("hvac_mode") == "off" or (
+                        service == "toggle" and self.stove_state() != STOVE_OFF):
+                    self._off_order(user=True)
                 self._manual_request("marche", data.get("hvac_mode", service))
         elif domain == "select" and f2 and f2 in ids and service == "select_option":
             self._manual_request("fan2", data.get("option"))
@@ -899,6 +916,56 @@ class EdilkaminController:
             want = "on" if service == "turn_on" else "off" if service == "turn_off" else (
                 "off" if cur is not None and cur.state == "on" else "on")
             self._manual_request("standby", want)
+
+    # ------------------------------------------------------------------ allumé / en veille / éteint
+    def stove_state(self) -> str | None:
+        """Allumé (chauffe, allumage ou extinction), en veille (Stand-by : il repartira seul) ou éteint."""
+        if self._st(CONF_CLIMATE) is None or not self.esp_available():
+            return None
+        if self.climate_heat() or self.status() not in STATUS_NOT_BURNING:
+            return STOVE_ON
+        if (self.state.get("veille") or self._sb_watch) and not self.state["window"]:
+            return STOVE_STANDBY
+        return STOVE_OFF
+
+    def _note_order(self, domain: str, service: str, data: dict) -> None:
+        """Ordre envoyé par l'intégration : un arrêt demandé n'est pas une veille."""
+        if domain == "climate" and (service == "turn_off" or (service == "set_hvac_mode" and data.get("hvac_mode") == "off")):
+            self._off_order()
+
+    def _set_veille(self, on: bool) -> None:
+        if self.state.get("veille") != on:
+            self.state["veille"] = on
+            self.async_save()
+        self.notify()
+
+    def _off_order(self, user: bool = False) -> None:
+        """Arrêt demandé : le poêle est vraiment éteint, il ne repartira pas seul."""
+        self._off_order_at = dt_util.utcnow()
+        if user:
+            self._sb_watch = None  # pas de rallumage par le Stand-by repris par l'intégration
+        self._set_veille(False)
+
+    def _track_veille(self, old: State, new: State) -> None:
+        """Marche -> arrêt sans ordre d'arrêt, Stand-by activé : le poêle est en veille."""
+        if new.state == "heat":
+            # rallumé : l'ordre d'arrêt précédent est consommé (sauf état relu juste après l'ordre)
+            if self._guard(self._off_order_at, OFF_ORDER_GUARD):
+                self._off_order_at = None
+            self._set_veille(False)  # notifie aussi : le capteur « État du poêle » passe à Allumé
+            return
+        if old.state != "heat" or new.state != "off":
+            self.notify()
+            return
+        user = new.context is not None and new.context.user_id is not None
+        sb = self._st(CONF_STANDBY)
+        ordered = user or self._off_order_at is not None
+        self._off_order_at = None
+        veille = not ordered and (sb is None or sb.state == "on") and not self.state["window"]
+        if veille and not self.state.get("veille"):
+            self._log("Poêle en veille (Stand-by) : arrêté de lui-même, consigne atteinte ; il se rallumera seul "
+                      "quand l'ambiante passera sous la consigne.", self.ent(CONF_CLIMATE))
+        self._set_veille(veille)
 
     def _manual_setpoint(self, t: float) -> None:
         """Consigne demandée par un utilisateur, différente de la programmation en cours : dérogation."""
@@ -1502,6 +1569,91 @@ class EdilkaminController:
             return tuple(int(x) for x in str(self.esp_version).split(".")) >= ESP_OFF_VERSION
         except ValueError:
             return False
+
+    def esp_supports_net(self) -> bool:
+        """Firmware qui accepte les réglages WiFi et MQTT envoyés par l'intégration (2026.12.4 ou plus récent)."""
+        try:
+            return tuple(int(x) for x in str(self.esp_version).split(".")) >= ESP_NET_VERSION
+        except ValueError:
+            return False
+
+    def esp_base(self) -> str | None:
+        """Racine des sujets MQTT de l'ESP32 (edilkamin/<id>), d'après le sujet du planning de secours."""
+        topic = self.ent(CONF_MQTT_TOPIC)
+        return topic.rsplit("/", 1)[0] if topic and topic.endswith("/schedule") else None
+
+    async def async_send_net_config(self, payload: dict[str, Any]) -> None:
+        """Envoi à l'ESP32 (jamais retenu sur le serveur MQTT) ; résultat attendu sur net_config/state."""
+        from homeassistant.components import mqtt  # noqa: PLC0415
+
+        rid = dt_util.utcnow().strftime("%Y%m%d%H%M%S")
+        self.net_request = {"id": rid, "wifi1": (payload.get("wifi1") or {}).get("ssid"),
+                            "wifi2": (payload.get("wifi2") or {}).get("ssid"),
+                            "server": (payload.get("mqtt") or {}).get("server") or self.esp_diag.get("mqtt_server")}
+        await mqtt.async_publish(self.hass, f"{self.esp_base()}/net_config/set", json.dumps({"id": rid, **payload}),
+                                 qos=1, retain=False)
+
+    def net_result_lines(self, r: dict[str, Any]) -> list[str]:
+        req = self.net_request or {}
+        fr = self.lang == "fr"
+        lines: list[str] = []
+
+        def q(key: str) -> str:
+            v = req.get(key)
+            return (f" « {v} »" if fr else f" “{v}”") if v else ""
+
+        def sv() -> str:
+            return f" {req['server']}" if req.get("server") else ""
+
+        if r.get("state") == "invalid":
+            lines.append("Réglages refusés par l'ESP32 (valeurs invalides)." if fr
+                         else "Settings rejected by the ESP32 (invalid values).")
+        w2, mq, w1 = r.get("wifi2"), r.get("mqtt"), r.get("wifi1")
+        if w2 == "ok":
+            lines.append(f"✅ WiFi de secours{q('wifi2')} enregistré." if fr
+                         else f"✅ Backup WiFi{q('wifi2')} saved.")
+        elif w2 in ("removed", "removed_active"):
+            lines.append("✅ WiFi de secours supprimé." if fr else "✅ Backup WiFi removed.")
+        if mq == "ok":
+            lines.append(f"✅ Serveur MQTT{sv()} : connexion réussie, réglage enregistré." if fr
+                         else f"✅ MQTT server{sv()}: connected, setting saved.")
+        elif mq == "reverted":
+            lines.append(f"↩️ Serveur MQTT{sv()} injoignable ou identifiants refusés : "
+                         "l'ESP32 est revenu à l'ancien réglage." if fr
+                         else f"↩️ MQTT server{sv()} unreachable or credentials refused: "
+                         "the ESP32 went back to the previous setting.")
+        if w1 == "ok":
+            lines.append(f"✅ WiFi principal{q('wifi1')} : connexion réussie, réseau enregistré." if fr
+                         else f"✅ Main WiFi{q('wifi1')}: connected, network saved.")
+        elif w1 == "reverted":
+            lines.append(f"↩️ WiFi principal{q('wifi1')} : pas de connexion en 30 s, "
+                         "l'ESP32 est revenu sur l'ancien réseau." if fr
+                         else f"↩️ Main WiFi{q('wifi1')}: no connection within 30 s, "
+                         "the ESP32 went back to the previous network.")
+        elif w1 == "unchanged":
+            lines.append("WiFi principal inchangé." if fr else "Main WiFi unchanged.")
+        return lines
+
+    @callback
+    def on_net_result(self, payload: str) -> None:
+        """Résultat renvoyé par l'ESP32 : notification persistante (aucun mot de passe n'y figure)."""
+        try:
+            r = json.loads(payload)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(r, dict) or r.get("state") == "testing":
+            return
+        lines = self.net_result_lines(r)
+        if not lines:
+            return
+        from homeassistant.components import persistent_notification  # noqa: PLC0415
+
+        fr = self.lang == "fr"
+        persistent_notification.async_create(
+            self.hass, "\n\n".join(lines),
+            title="Edilkamin Control : ESP32 WiFi et MQTT" if fr else "Edilkamin Control: ESP32 WiFi and MQTT",
+            notification_id=f"{DOMAIN}_{self.entry.entry_id}_net")
+        self.net_request = None
 
     def set_esp_version(self, version: str | None) -> None:
         """Version lue sur l'ESP32 : planning de secours renvoyé si la prise en charge du mode Arrêt change."""

@@ -65,6 +65,22 @@ class FirmwareUpdate(EdilkaminEntity, UpdateEntity):
             self.async_write_ha_state()
 
         self.async_on_remove(await mqtt.async_subscribe(self.hass, f"{self.base}/ota/state", _on_state))
+
+        @callback
+        def _on_diag(msg) -> None:
+            try:
+                d = json.loads(msg.payload)
+            except (TypeError, ValueError):
+                return
+            if isinstance(d, dict):
+                self.ctl.esp_diag = d
+
+        @callback
+        def _on_net(msg) -> None:
+            self.ctl.on_net_result(msg.payload)
+
+        self.async_on_remove(await mqtt.async_subscribe(self.hass, f"{self.base}/diag/state", _on_diag))
+        self.async_on_remove(await mqtt.async_subscribe(self.hass, f"{self.base}/net_config/state", _on_net))
         self.async_on_remove(async_track_time_interval(self.hass, self._check, CHECK_INTERVAL))
         self.hass.async_create_task(self._check())
 
