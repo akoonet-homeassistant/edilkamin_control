@@ -177,7 +177,7 @@ climate: climate.poele
 | ![Carte](docs/screenshots/carte.png) | ![Carte sombre](docs/screenshots/carte_sombre.png) |
 
 - **Thermostat** : cadran comme la commande de thermostat de Home Assistant (température actuelle, arc jusqu'à la consigne, Chauffage / En veille / Éteint, boutons − / +).
-- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). Un appui sur « En veille » demande « Éteindre ? » puis l'arrête vraiment.
+- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). Un appui sur « En veille » demande « Éteindre ? » puis l'arrête vraiment. Un arrêt par le Stand-by se reconnaît au thermostat qui reste sur « Chauffage » jusqu'à la fin de l'extinction ; au démarrage de Home Assistant, l'intégration relit l'historique des 24 dernières heures pour retrouver une mise en veille.
 
   ![Allumé, En veille, Éteint](docs/screenshots/bouton_etats.png)
 - **Thermomètre** : un capteur de température choisi dans l'éditeur s'affiche sous le titre (« Salon : 21,6°C ») ; un appui ouvre sa fiche.
@@ -480,7 +480,7 @@ climate: climate.stove
 | ![Card](docs/screenshots/carte.png) | ![Dark card](docs/screenshots/carte_sombre.png) |
 
 - **Thermostat**: dial like Home Assistant's thermostat control (current temperature, arc up to the setpoint, Heat / Standby / Off, − / + buttons).
-- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). Tapping “Standby” asks “Turn off?” and then really stops it.
+- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). Tapping “Standby” asks “Turn off?” and then really stops it. A Standby stop is recognised by the thermostat staying on “Heat” until the end of the shutdown; when Home Assistant starts, the integration reads the last 24 hours of history to find a standby stop.
 
   ![On, Standby, Off](docs/screenshots/bouton_etats.png)
 - **Thermometer**: a temperature sensor chosen in the editor is shown under the title (“Living room: 21.6°C”); a tap opens its details.

@@ -168,6 +168,7 @@ def profile_matches(profile: dict, now: datetime, day_in: Callable[[list[int], d
 
 
 ESP_OFF_VERSION = (2026, 12, 1)  # firmware qui connaît le mode Arrêt ("m": 2)
+VEILLE_LOOKBACK_H = 24  # h d'historique relues au démarrage pour retrouver une mise en veille
 ESP_NET_VERSION = (2026, 12, 4)  # firmware qui accepte WiFi et MQTT envoyés depuis Home Assistant
 
 
@@ -441,6 +442,7 @@ class EdilkaminController:
             self.schedule_next_slot()
             self.schedule_publish(0)
             self._windows_changed()
+            await self._restore_veille()
             await self.async_apply(K_START)
 
         if hass.state is CoreState.running:
@@ -946,6 +948,55 @@ class EdilkaminController:
             self._sb_watch = None  # pas de rallumage par le Stand-by repris par l'intégration
         self._set_veille(False)
 
+    async def _restore_veille(self) -> None:
+        """Démarrage : poêle à l'arrêt, Stand-by activé. Relit l'historique pour savoir s'il s'est arrêté
+        par son Stand-by (thermostat resté sur « heat » jusqu'au statut « Off ») : il est alors en veille."""
+        st = self.state
+        sb = self._st(CONF_STANDBY)
+        clim, status_eid = self.ent(CONF_CLIMATE), self.ent(CONF_STATUS)
+        if (st.get("veille") or st["window"] or not clim or not status_eid or self.climate_heat()
+                or self.status() != STATUS_OFF or (sb is not None and sb.state != "on")
+                or "recorder" not in self.hass.config.components):
+            return
+        from homeassistant.components.recorder import get_instance, history  # noqa: PLC0415
+
+        now = dt_util.utcnow()
+        start = now - timedelta(hours=VEILLE_LOOKBACK_H)
+        def read() -> dict:
+            out: dict = {}
+            for eid in (clim, status_eid):
+                out.update(history.state_changes_during_period(self.hass, start, now, entity_id=eid,
+                                                               include_start_time_state=True, no_attributes=True))
+            return out
+
+        try:
+            hist = await get_instance(self.hass).async_add_executor_job(read)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Historique du poêle illisible : %s", err)
+            return
+        skip = (*STATUS_UNAVAILABLE, "unknown")
+        last_off: datetime | None = None
+        prev = None
+        for s_ in sorted(hist.get(clim, []), key=lambda x: x.last_changed):
+            if s_.state in skip:
+                continue
+            if prev == "heat" and s_.state == "off":
+                last_off = s_.last_changed
+            prev = s_.state
+        if last_off is None:
+            return
+        status_at = None
+        for s_ in sorted(hist.get(status_eid, []), key=lambda x: x.last_changed):
+            if s_.last_changed > last_off + timedelta(seconds=5):
+                break
+            if s_.state not in skip:
+                status_at = s_.state
+        if status_at == STATUS_OFF and not self.state.get("veille") and not self.climate_heat():
+            self._log("Poêle en veille (Stand-by) : arrêté de lui-même à "
+                      f"{dt_util.as_local(last_off).strftime('%H:%M')} (relu dans l'historique au démarrage).",
+                      clim)
+            self._set_veille(True)
+
     def _track_veille(self, old: State, new: State) -> None:
         """Marche -> arrêt sans ordre d'arrêt, Stand-by activé : le poêle est en veille."""
         if new.state == "heat":
@@ -961,7 +1012,10 @@ class EdilkaminController:
         sb = self._st(CONF_STANDBY)
         ordered = user or self._off_order_at is not None
         self._off_order_at = None
-        veille = not ordered and (sb is None or sb.state == "on") and not self.state["window"]
+        # Arrêt par le Stand-by : le thermostat reste sur « heat » pendant toute l'extinction et ne passe à « off »
+        # qu'avec le statut « Off ». Un arrêt demandé le fait passer à « off » dès l'ordre (poêle encore en marche).
+        veille = (not ordered and (sb is None or sb.state == "on") and not self.state["window"]
+                  and self.status() in (STATUS_OFF, *STATUS_STOPPING, None))
         if veille and not self.state.get("veille"):
             self._log("Poêle en veille (Stand-by) : arrêté de lui-même, consigne atteinte ; il se rallumera seul "
                       "quand l'ambiante passera sous la consigne.", self.ent(CONF_CLIMATE))
