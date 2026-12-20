@@ -36,6 +36,9 @@ char mqtt_pass[32];
 char ntp_server[40] = "pool.ntp.org";
 char ntp_offset[6] = "7200";
 char web_pass[33] = ""; // 2026.11.2 : mot de passe de la page web (vide = page desactivee)
+char stoveTimeIso[32] = ""; // 2026.12.3 : heure du poele (ISO 8601)
+long stoveClockOffset = 0;   // secondes, positif quand le poele avance
+bool stoveClockOk = false;
 char wifi2_ssid[33] = ""; // 2026.12.2 : reseau Wi-Fi de secours (vide = aucun)
 char wifi2_pass[65] = "";
 char wifi1_ssid[33] = ""; // reseau principal (memorise par le Wi-Fi de l'ESP32, relu au demarrage)
@@ -105,6 +108,8 @@ const long bleOffTime = 1000 * 120;        // 2 min
 // 2026.12.1 : planning de secours, mode Arret d'une plage ("m":2) = poele eteint pendant la plage
 // 2026.12.2 : reseau Wi-Fi de secours (nom + mot de passe, portail ou page web) : utilise quand le reseau
 // principal est injoignable, au demarrage comme en marche ; retour au principal des qu'il est revenu
+// 2026.12.3 : heure du poele decodee (registres 0x0316-0x0319) et ecart avec l'heure de l'ESP32 ;
+// l'« horodatage des trames » (champ sans rapport avec l'horloge) et la valeur brute ne sont plus publies
 const long bleOffTimeTransition = 1000 * 30; // 30 s
 const unsigned long quickReadDelay = 1000UL * 15;
 bool stoveTransition = false;
@@ -1139,17 +1144,33 @@ void processBtResponseData(byte *btData) {
       clockFrameTs = ((uint32_t)d.timestamp[0] << 24) | ((uint32_t)d.timestamp[1] << 16) |
                      ((uint32_t)d.timestamp[2] << 8) | d.timestamp[3];
       if (k == 3) {
-        char raw[64];
-        snprintf(raw, sizeof(raw), "0316=%04lX 0317=%04lX 0318=%04lX 0319=%04lX",
-                 (long)(clockWords[0] & 0xFFFF), (long)(clockWords[1] & 0xFFFF),
-                 (long)(clockWords[2] & 0xFFFF), (long)(clockWords[3] & 0xFFFF));
-        statePublish("edilkamin/322707E4/stove_clock_raw/state", raw, true);
-        char ts[24] = "?";
-        time_t t = (time_t)clockFrameTs;
-        struct tm lt;
-        if (clockFrameTs > 1600000000UL && localtime_r(&t, &lt))
-          strftime(ts, sizeof(ts), "%d/%m/%Y %H:%M:%S", &lt);
-        statePublish("edilkamin/322707E4/stove_frame_time/state", ts, true);
+        // 2026.12.3 : 0316 = mois (haut) / jour (bas), 0317 = annee, 0318 = minutes (haut) / heure (bas),
+        // 0319 = jour de la semaine 0 = lundi (haut) / secondes (bas) ; heure locale du poele
+        uint16_t w0 = clockWords[0], w1 = clockWords[1], w2 = clockWords[2], w3 = clockWords[3];
+        int yr = w1, mo = w0 >> 8, dy = w0 & 0xFF, hh = w2 & 0xFF, mi = w2 >> 8, se = w3 & 0xFF;
+        struct tm st = {};
+        time_t now = time(nullptr);
+        if (yr >= 2020 && yr <= 2099 && mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31 && hh < 24 && mi < 60 && se < 60) {
+          st.tm_year = yr - 1900; st.tm_mon = mo - 1; st.tm_mday = dy;
+          st.tm_hour = hh; st.tm_min = mi; st.tm_sec = se; st.tm_isdst = -1;
+          time_t ts = mktime(&st);
+          char z[8];
+          strftime(stoveTimeIso, sizeof(stoveTimeIso), "%Y-%m-%dT%H:%M:%S", &st);
+          strftime(z, sizeof(z), "%z", &st); // +0100 -> +01:00
+          if (strlen(z) == 5) {
+            size_t n = strlen(stoveTimeIso);
+            snprintf(stoveTimeIso + n, sizeof(stoveTimeIso) - n, "%.3s:%s", z, z + 3);
+          }
+          statePublish("edilkamin/322707E4/stove_time/state", stoveTimeIso, true);
+          struct tm lt;
+          if (localtime_r(&now, &lt) && lt.tm_year >= 124) { // heure de l'ESP32 valide (NTP)
+            stoveClockOffset = (long)(ts - now);
+            stoveClockOk = true;
+            char v[16];
+            snprintf(v, sizeof(v), "%ld", stoveClockOffset);
+            statePublish("edilkamin/322707E4/stove_clock_offset/state", v, true);
+          }
+        }
       }
     } else if (currentOp == Helper::READ_PELLET_REMAINING) { // akoonet-4
       char msg_out[16];
@@ -1261,12 +1282,19 @@ void publishWebDiscovery() {
       "\"entity_category\": \"config\",\"mode\": \"password\",\"min\": 0,\"max\": 32,"
       "\"command_topic\": \"edilkamin/322707E4/web_password/set\"," + dev + "}";
   mqttClient.publish("homeassistant/text/edilkamin_322707E4_web_password/config", c.c_str(), true);
-  c = "{\"name\": \"Horloge du poêle (brut)\",\"unique_id\": \"322707E4_edilkamin_stove_clock_raw\",\"icon\": \"mdi:clock-outline\","
-      "\"entity_category\": \"diagnostic\",\"state_topic\": \"edilkamin/322707E4/stove_clock_raw/state\"," + dev + "}";
-  mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_stove_clock_raw/config", c.c_str(), true);
-  c = "{\"name\": \"Horodatage des trames du poêle\",\"unique_id\": \"322707E4_edilkamin_stove_frame_time\",\"icon\": \"mdi:clock-check-outline\","
-      "\"entity_category\": \"diagnostic\",\"state_topic\": \"edilkamin/322707E4/stove_frame_time/state\"," + dev + "}";
-  mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_stove_frame_time/config", c.c_str(), true);
+  // 2026.12.3 : « Horloge du poele (brut) » retiree (heure decodee)
+  mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_stove_clock_raw/config", "", true);
+  mqttClient.publish("edilkamin/322707E4/stove_clock_raw/state", "", true);  // anciennes valeurs retenues effacees
+  mqttClient.publish("edilkamin/322707E4/stove_frame_time/state", "", true);
+  // 2026.12.3 : « Horodatage des trames du poele » retire (configuration vide = entite supprimee)
+  mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_stove_frame_time/config", "", true);
+  c = "{\"name\": \"Heure du poêle\",\"unique_id\": \"322707E4_edilkamin_stove_time\",\"icon\": \"mdi:clock-time-four-outline\","
+      "\"device_class\": \"timestamp\",\"entity_category\": \"diagnostic\",\"state_topic\": \"edilkamin/322707E4/stove_time/state\"," + dev + "}";
+  mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_stove_time/config", c.c_str(), true);
+  c = "{\"name\": \"Écart de l'horloge du poêle\",\"unique_id\": \"322707E4_edilkamin_stove_clock_offset\",\"icon\": \"mdi:clock-alert-outline\","
+      "\"device_class\": \"duration\",\"unit_of_measurement\": \"s\",\"state_class\": \"measurement\","
+      "\"entity_category\": \"diagnostic\",\"state_topic\": \"edilkamin/322707E4/stove_clock_offset/state\"," + dev + "}";
+  mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_stove_clock_offset/config", c.c_str(), true);
   c = "{\"name\": \"Occupation du Bluetooth\",\"unique_id\": \"322707E4_edilkamin_ble_occupancy\",\"icon\": \"mdi:bluetooth-connect\","
       "\"unit_of_measurement\": \"%\",\"state_class\": \"measurement\",\"entity_category\": \"diagnostic\","
       "\"state_topic\": \"edilkamin/322707E4/ble_occupancy/state\","
@@ -1319,6 +1347,7 @@ table{width:100%;border-collapse:collapse}td{padding:7px 0;border-top:1px solid 
 <div class="card"><h2>Mettre à jour le firmware</h2>
 <form method="post" action="/update" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0 12px">
 <input type="file" name="firmware" accept=".bin" required><button style="padding:6px 14px;border-radius:10px;border:0;background:var(--acc);color:#fff;font-weight:600">Installer</button></form></div>
+<div class="sub" style="text-align:center;padding:6px 0 18px"><a href="https://www.akoonet.com" target="_blank" rel="noopener" style="color:var(--sub)">www.akoonet.com</a></div>
 </main><script>
 const ST={"Off":"Éteint","Ok":"En marche","Warmup":"Préchauffage","Loading Pellets":"Chargement des granulés","Shutdown":"Extinction","Extinction":"Extinction","Final cleaning":"Nettoyage final","Check exhaust gas temperature":"Contrôle des fumées","Ignition - charge suspend":"Allumage"};
 const onoff=v=>v==="ON"?"Activé":v==="OFF"?"Désactivé":v;
@@ -1367,7 +1396,7 @@ document.getElementById("compteurs").innerHTML=
 document.getElementById("esp").innerHTML=
  row("Bluetooth",onoff(d.bluetooth),d.bluetooth==="ON"?"ok":"bad")+row("MQTT",d.mqtt?"Connecté":"Déconnecté",d.mqtt?"ok":"bad")+
  row("Réseau WiFi",d.wifi?d.wifi+(d.wifi_backup?" (secours)":""):null,d.wifi_backup?"acc":"")+row("Adresse IP",d.ip)+row("Occupation du Bluetooth (15 min)",d.ble_occupancy!=null?d.ble_occupancy+" %":null)+row("Dernière connexion Bluetooth",d.ble_session!=null?String(d.ble_session).replace(".",",")+" s":null)+row("Lectures sans réponse",g.ble_sans_reponse)+row("Signal WiFi",g.rssi!=null?g.rssi+" dBm":null)+row("Planning de secours",g.secours)+
- row("Heure de l'ESP32",g.heure_esp)+row("Horloge du poêle (brut)",d.stove_clock_raw)+row("Horodatage des trames du poêle",d.stove_frame_time)+row("Fonctionne depuis",dur(d.uptime))+row("Dernier redémarrage",g.reset)+
+ row("Heure de l'ESP32",g.heure_esp)+row("Heure du poêle",d.stove_time?new Date(d.stove_time).toLocaleString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}):null)+row("Écart de l'horloge du poêle",d.stove_offset!=null?(d.stove_offset>0?"avance de ":d.stove_offset<0?"retard de ":"")+(Math.abs(d.stove_offset)>=60?Math.floor(Math.abs(d.stove_offset)/60)+" min "+String(Math.abs(d.stove_offset)%60).padStart(2,"0")+" s":Math.abs(d.stove_offset)+" s"):null,Math.abs(d.stove_offset||0)>=300?"bad":"")+row("Fonctionne depuis",dur(d.uptime))+row("Dernier redémarrage",g.reset)+
  row("Mémoire libre",d.heap!=null?Math.round(d.heap/1024)+" Ko":null);
 const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 const JR=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
@@ -1624,6 +1653,10 @@ void webSetup() {
         d[kv.first] = kv.second;
     }
     d["ip"] = WiFi.localIP().toString();
+    if (stoveTimeIso[0])
+      d["stove_time"] = stoveTimeIso;
+    if (stoveClockOk)
+      d["stove_offset"] = stoveClockOffset;
     d["wifi"] = WiFi.SSID();
     d["wifi_backup"] = wifiOnBackup;
     d["wifi2"] = wifi2_ssid; // le mot de passe n'est jamais renvoye

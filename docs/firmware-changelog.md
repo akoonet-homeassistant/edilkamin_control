@@ -6,6 +6,11 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 
 *English version below.*
 
+## 2026.12.3
+- **Heure du poêle.** L'horloge du poêle, lue toutes les 10 min, est maintenant décodée : nouveaux capteurs « Heure du poêle » (date et heure) et « Écart de l'horloge du poêle » (en secondes, positif quand le poêle avance), aussi affichés sur la page web de l'ESP32 (écart en rouge à partir de 5 min).
+- Capteurs « Horloge du poêle (brut) » et « Horodatage des trames du poêle » retirés (ce dernier ne lisait pas l'horloge).
+- Lien www.akoonet.com en bas de la page web.
+
 ## 2026.12.2
 - **Réseau WiFi de secours.** Un second réseau (nom et mot de passe) se règle sur la page web de l'ESP32 (cadre « WiFi de secours ») ou dans le portail `Edilkamin_BT_AP` à la première installation.
   - Au démarrage : réseau principal (20 s), puis secours (20 s) ; le portail de configuration ne s'ouvre que si aucun ne répond.
@@ -59,6 +64,11 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 Version history of the Edilkamin Control ESP32 firmware. Install it from the [install page](https://akoonet-homeassistant.github.io/edilkamin_control/webflash/) or, since 2026.11.2, remotely from Home Assistant (**Settings → Updates → ESP32 firmware**).
 
 These versions are not GitHub releases: the repository releases are the integration's (HACS).
+
+## 2026.12.3
+- **Stove time.** The stove clock, read every 10 min, is now decoded: new “Heure du poêle” (date and time) and “Écart de l'horloge du poêle” (seconds, positive when the stove is ahead) sensors, also shown on the ESP32 web page (offset in red from 5 min).
+- “Horloge du poêle (brut)” and “Horodatage des trames du poêle” sensors removed (the latter did not read the clock).
+- www.akoonet.com link at the bottom of the web page.
 
 ## 2026.12.2
 - **Backup WiFi network.** A second network (name and password) is set on the ESP32 web page (“WiFi de secours” box) or in the `Edilkamin_BT_AP` portal at first install.

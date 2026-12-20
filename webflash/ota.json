@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.2",
+  "version": "2026.12.3",
   "url": "firmware.bin",
-  "md5": "61efec42c720942cbe97e55804ce556f",
+  "md5": "fbb335a8981a3404fd008cc4a9a62d8b",
   "release_url": "https://akoonet-homeassistant.github.io/edilkamin_control/webflash/",
-  "summary": "Réseau WiFi de secours : utilisé quand le WiFi principal est injoignable (au démarrage ou plus d'1 min en marche), retour au principal dès qu'il est visible. Réglage sur la page web de l'ESP32 ; nouveau capteur « ESP32 réseau WiFi »."
+  "summary": "Heure du poêle décodée et écart de son horloge avec l'heure réelle (nouveaux capteurs « Heure du poêle » et « Écart de l'horloge du poêle », aussi sur la page web) ; capteurs « Horloge du poêle (brut) » et « Horodatage des trames du poêle » retirés ; lien www.akoonet.com en bas de la page web."
 }
