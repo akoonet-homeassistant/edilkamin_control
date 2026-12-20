@@ -3,7 +3,7 @@
 #define Helper_h
 
 #ifndef FW_VERSION
-#define FW_VERSION "2026.12.1" // version du firmware Edilkamin Control
+#define FW_VERSION "2026.12.2" // version du firmware Edilkamin Control
 #endif
 #include <Arduino.h>
 
@@ -362,6 +362,9 @@ public:
       "{\"name\": \"ESP32 mémoire libre minimale\",\"unique_id\": \"322707E4_edilkamin_diag_heap_min\",\"icon\": \"mdi:memory\",\"unit_of_measurement\": \"B\",\"state_class\": \"measurement\",\"value_template\": \"{{ value_json.heap_min }}\",\"json_attributes_topic\": \"edilkamin/322707E4/diag/state\"," AK_DIAG_COMMON "}";
   const char *jsonAutodiscoverDiagRssi PROGMEM =
       "{\"name\": \"ESP32 signal WiFi\",\"unique_id\": \"322707E4_edilkamin_diag_rssi\",\"device_class\": \"signal_strength\",\"unit_of_measurement\": \"dBm\",\"state_class\": \"measurement\",\"value_template\": \"{{ value_json.rssi }}\"," AK_DIAG_COMMON "}";
+  // 2026.12.2 : reseau Wi-Fi utilise (principal ou secours)
+  const char *jsonAutodiscoverDiagWifi PROGMEM =
+      "{\"name\": \"ESP32 réseau WiFi\",\"unique_id\": \"322707E4_edilkamin_diag_wifi\",\"icon\": \"mdi:wifi\",\"value_template\": \"{{ value_json.wifi }}{{ ' (secours)' if value_json.wifi_secours | default(0) | int == 1 else '' }}\"," AK_DIAG_COMMON "}";
   const char *jsonAutodiscoverDiagWritesOk PROGMEM =
       "{\"name\": \"Écritures vérifiées\",\"unique_id\": \"322707E4_edilkamin_diag_writes_ok\",\"icon\": \"mdi:check-circle-outline\",\"state_class\": \"total_increasing\",\"value_template\": \"{{ value_json.verifiees }}\"," AK_DIAG_COMMON "}";
   const char *jsonAutodiscoverDiagWritesFixed PROGMEM =

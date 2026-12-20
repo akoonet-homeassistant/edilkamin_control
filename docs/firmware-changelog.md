@@ -6,6 +6,14 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 
 *English version below.*
 
+## 2026.12.2
+- **Réseau WiFi de secours.** Un second réseau (nom et mot de passe) se règle sur la page web de l'ESP32 (cadre « WiFi de secours ») ou dans le portail `Edilkamin_BT_AP` à la première installation.
+  - Au démarrage : réseau principal (20 s), puis secours (20 s) ; le portail de configuration ne s'ouvre que si aucun ne répond.
+  - En marche : réseau perdu plus d'1 min → l'autre réseau (essai chaque minute).
+  - Sur le secours, recherche du principal toutes les 15 min et retour dès qu'il est visible.
+  - Le réseau principal mémorisé n'est jamais remplacé par le secours. Le mot de passe du secours n'est jamais réaffiché par la page.
+- Page web : ligne « Réseau WiFi » (avec « (secours) »). Home Assistant : nouveau capteur « ESP32 réseau WiFi ».
+
 ## 2026.12.1
 - **Planning de secours : mode Arrêt.** Une plage en mode Arrêt (programmations en Arrêt d'Edilkamin Control 2026.12.1) éteint le poêle au début de la plage quand l'ESP32 applique le planning de secours (Home Assistant absent). Rallumé à la main, le poêle reste allumé jusqu'à la plage suivante.
 - La page web affiche « Arrêt » pour ces plages.
@@ -51,6 +59,14 @@ Ces versions ne sont pas des releases GitHub : les releases du dépôt sont cell
 Version history of the Edilkamin Control ESP32 firmware. Install it from the [install page](https://akoonet-homeassistant.github.io/edilkamin_control/webflash/) or, since 2026.11.2, remotely from Home Assistant (**Settings → Updates → ESP32 firmware**).
 
 These versions are not GitHub releases: the repository releases are the integration's (HACS).
+
+## 2026.12.2
+- **Backup WiFi network.** A second network (name and password) is set on the ESP32 web page (“WiFi de secours” box) or in the `Edilkamin_BT_AP` portal at first install.
+  - At boot: main network (20 s), then backup (20 s); the setup portal only opens if neither answers.
+  - While running: network lost for more than 1 min → the other network (tried every minute).
+  - On the backup, the main network is searched every 15 min and joined again as soon as it is visible.
+  - The stored main network is never replaced by the backup. The backup password is never shown again by the page.
+- Web page: “Réseau WiFi” line (with “(secours)”). Home Assistant: new “ESP32 réseau WiFi” sensor.
 
 ## 2026.12.1
 - **Backup schedule: Off mode.** A slot in Off mode (Off schedules of Edilkamin Control 2026.12.1) switches the stove off at the start of the slot when the ESP32 applies the backup schedule (Home Assistant away). Lit by hand, the stove stays on until the next slot.

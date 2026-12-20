@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <Helper.h>
 #include <LittleFS.h>
+#include <esp_wifi.h>
 #include <NimBLEDevice.h>
 #include <PubSubClient.h>
 #include <TelnetStream.h>
@@ -35,6 +36,13 @@ char mqtt_pass[32];
 char ntp_server[40] = "pool.ntp.org";
 char ntp_offset[6] = "7200";
 char web_pass[33] = ""; // 2026.11.2 : mot de passe de la page web (vide = page desactivee)
+char wifi2_ssid[33] = ""; // 2026.12.2 : reseau Wi-Fi de secours (vide = aucun)
+char wifi2_pass[65] = "";
+char wifi1_ssid[33] = ""; // reseau principal (memorise par le Wi-Fi de l'ESP32, relu au demarrage)
+char wifi1_pass[65] = "";
+bool wifiOnBackup = false;
+unsigned long wifiLostAt = 0, wifiLastTry = 0, wifiLastScan = 0;
+static void jsonSafe(char *dst, size_t n, const char *src);
 
 // Flag for saving data
 bool shouldSaveConfig = false;
@@ -95,6 +103,8 @@ const long bleOffTime = 1000 * 120;        // 2 min
 // 2026.11.7 : lectures plus rapprochees pendant les phases de transition
 // (allumage, prechauffage, extinction) et relecture 15 s apres un ordre
 // 2026.12.1 : planning de secours, mode Arret d'une plage ("m":2) = poele eteint pendant la plage
+// 2026.12.2 : reseau Wi-Fi de secours (nom + mot de passe, portail ou page web) : utilise quand le reseau
+// principal est injoignable, au demarrage comme en marche ; retour au principal des qu'il est revenu
 const long bleOffTimeTransition = 1000 * 30; // 30 s
 const unsigned long quickReadDelay = 1000UL * 15;
 bool stoveTransition = false;
@@ -729,20 +739,23 @@ void publishDiag() {
   for (uint8_t i = 0; i < schedCount; i++)
     if (schedLoaded && sched[i].active)
       nActifs++;
-  char out[512];
+  char ssidSafe[33];
+  jsonSafe(ssidSafe, sizeof(ssidSafe), WiFi.SSID().c_str());
+  char out[600];
   snprintf(out, sizeof(out),
            "{\"uptime\":%lu,\"reset\":\"%s\",\"heap\":%u,\"heap_min\":%u,"
            "\"rssi\":%d,\"verifiees\":%lu,\"reecritures\":%lu,\"echecs\":%lu,"
            "\"secours\":\"%s\",\"heure_esp\":\"%s\",\"profils_actifs\":%u,"
            "\"profil_secours\":%d,\"ip\":\"%s\",\"ble_occupation\":%d,"
-           "\"ble_derniere_s\":%.1f,\"ble_sans_reponse\":%lu,\"version\":\"" FW_VERSION "\"}",
+           "\"ble_derniere_s\":%.1f,\"ble_sans_reponse\":%lu,\"wifi\":\"%s\",\"wifi_secours\":%d,"
+           "\"version\":\"" FW_VERSION "\"}",
            (unsigned long)(millis() / 1000), resetReasonLabel(),
            (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
            (int)WiFi.RSSI(), (unsigned long)statVerified,
            (unsigned long)statRewrites, (unsigned long)statFailed,
            fallbackLabel(), heure, nActifs,
            fbLastProfile >= 0 ? fbLastProfile + 1 : 0, WiFi.localIP().toString().c_str(),
-           bleOccupancyPct, bleLastSessionMs / 1000.0, (unsigned long)bleTimeouts);
+           bleOccupancyPct, bleLastSessionMs / 1000.0, (unsigned long)bleTimeouts, ssidSafe, wifiOnBackup ? 1 : 0);
   statePublish("edilkamin/322707E4/diag/state", out, true);
   statePublish("edilkamin/322707E4/ip/state", WiFi.localIP().toString().c_str(), true);
 }
@@ -1204,6 +1217,8 @@ void saveAllConfig() {
   pr.putString("ntp_server", ntp_server);
   pr.putString("ntp_offset", ntp_offset);
   pr.putString("web_pass", web_pass);
+  pr.putString("w2s", wifi2_ssid);
+  pr.putString("w2p", wifi2_pass);
   pr.putBool("ok", true);
   pr.end();
 }
@@ -1222,6 +1237,8 @@ bool loadNvsConfig() {
     pr.getString("ntp_server", ntp_server, sizeof(ntp_server));
     pr.getString("ntp_offset", ntp_offset, sizeof(ntp_offset));
     pr.getString("web_pass", web_pass, sizeof(web_pass));
+    pr.getString("w2s", wifi2_ssid, sizeof(wifi2_ssid));
+    pr.getString("w2p", wifi2_pass, sizeof(wifi2_pass));
   }
   pr.end();
   return ok;
@@ -1294,6 +1311,10 @@ table{width:100%;border-collapse:collapse}td{padding:7px 0;border-top:1px solid 
 <div class="card"><h2>Poêle</h2><table id="poele"></table></div>
 <div class="card"><h2>Granulés et compteurs</h2><table id="compteurs"></table></div>
 <div class="card"><h2>ESP32</h2><table id="esp"></table></div>
+<div class="card"><h2>WiFi de secours</h2><div class="sub" style="padding:4px 0 6px">Réseau utilisé quand le WiFi principal est injoignable (au démarrage ou plus d'1 min en marche). Retour au principal dès qu'il est de nouveau visible (recherche toutes les 15 min).</div>
+<form id="w2" style="display:grid;gap:8px;padding:4px 0 12px"><input id="w2s" maxlength="32" placeholder="Nom du réseau (vide = aucun)" autocomplete="off" style="padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit">
+<input id="w2p" type="password" maxlength="64" placeholder="Mot de passe (vide = inchangé)" autocomplete="new-password" style="padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit">
+<div style="display:flex;gap:10px;align-items:center"><button class="big" style="padding:8px 16px">Enregistrer</button><span class="sub" id="w2m"></span></div></form></div>
 <div class="card"><h2>Planning de secours</h2><div class="sub" id="schedinfo" style="padding:4px 0 6px"></div><table id="sched"></table></div>
 <div class="card"><h2>Mettre à jour le firmware</h2>
 <form method="post" action="/update" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0 12px">
@@ -1328,7 +1349,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||
   clearTimeout(tT);tT=setTimeout(()=>{const v=pendT;cmd("target_temperature",v.toFixed(1));setTimeout(()=>{pendT=null;},6500);},1200);return;}
  if(b.dataset.t)cmd(b.dataset.t,b.dataset.v);});
 async function maj(){try{const r=await fetch("/api",{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json(),g=d.diag||{};
-const st=d.status||"",alarm=d.alarm==="ON";tc(d);
+const st=d.status||"",alarm=d.alarm==="ON";tc(d);majW2(d);
 document.getElementById("tiles").innerHTML=
  tile("État",alarm?"Alarme":(ST[st]||st||"—"),alarm?"bad":st==="Ok"?"acc":"")+
  tile("Ambiante",deg(d.temperature))+tile("Consigne",deg(d.target_temperature),"acc")+
@@ -1345,7 +1366,7 @@ document.getElementById("compteurs").innerHTML=
  row("Allumages",d.ignitions)+row("Alarmes (total)",d.total_alarms);
 document.getElementById("esp").innerHTML=
  row("Bluetooth",onoff(d.bluetooth),d.bluetooth==="ON"?"ok":"bad")+row("MQTT",d.mqtt?"Connecté":"Déconnecté",d.mqtt?"ok":"bad")+
- row("Adresse IP",d.ip)+row("Occupation du Bluetooth (15 min)",d.ble_occupancy!=null?d.ble_occupancy+" %":null)+row("Dernière connexion Bluetooth",d.ble_session!=null?String(d.ble_session).replace(".",",")+" s":null)+row("Lectures sans réponse",g.ble_sans_reponse)+row("Signal WiFi",g.rssi!=null?g.rssi+" dBm":null)+row("Planning de secours",g.secours)+
+ row("Réseau WiFi",d.wifi?d.wifi+(d.wifi_backup?" (secours)":""):null,d.wifi_backup?"acc":"")+row("Adresse IP",d.ip)+row("Occupation du Bluetooth (15 min)",d.ble_occupancy!=null?d.ble_occupancy+" %":null)+row("Dernière connexion Bluetooth",d.ble_session!=null?String(d.ble_session).replace(".",",")+" s":null)+row("Lectures sans réponse",g.ble_sans_reponse)+row("Signal WiFi",g.rssi!=null?g.rssi+" dBm":null)+row("Planning de secours",g.secours)+
  row("Heure de l'ESP32",g.heure_esp)+row("Horloge du poêle (brut)",d.stove_clock_raw)+row("Horodatage des trames du poêle",d.stove_frame_time)+row("Fonctionne depuis",dur(d.uptime))+row("Dernier redémarrage",g.reset)+
  row("Mémoire libre",d.heap!=null?Math.round(d.heap/1024)+" Ko":null);
 const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
@@ -1361,6 +1382,12 @@ document.getElementById("sched").innerHTML=sc.map((p,i)=>{const cur=d.sched_fall
 document.getElementById("ver").textContent="Firmware "+(d.version||"");
 document.getElementById("maj").textContent="Mis à jour à "+new Date().toLocaleTimeString("fr-FR");
 }catch(e){document.getElementById("maj").textContent="ESP32 injoignable, nouvel essai…";}}
+let w2init=false;
+document.getElementById("w2").addEventListener("submit",async e=>{e.preventDefault();const m=document.getElementById("w2m");m.textContent="Envoi…";
+ try{const r=await fetch("/wifi2",{method:"POST",headers:{"X-ECC":"1","Content-Type":"application/x-www-form-urlencoded"},
+  body:"s="+encodeURIComponent(document.getElementById("w2s").value.trim())+"&p="+encodeURIComponent(document.getElementById("w2p").value)});
+  m.textContent=r.ok?"Enregistré.":"Refusé : "+await r.text();document.getElementById("w2p").value="";}catch(x){m.textContent="ESP32 injoignable";}});
+const majW2=d=>{if(!w2init&&d){w2init=true;document.getElementById("w2s").value=d.wifi2||"";}};
 maj();setInterval(maj,5000);
 </script></body></html>)HTML";
 
@@ -1465,6 +1492,118 @@ bool webAuth() {
   return true;
 }
 
+// ---------------------------------------------------------------- 2026.12.2 : Wi-Fi de secours
+// Le reseau principal reste celui memorise par le Wi-Fi de l'ESP32 (portail), relu au demarrage. Les
+// changements de reseau en marche se font en memoire vive (WIFI_STORAGE_RAM) : le principal memorise
+// n'est jamais remplace par le secours.
+static bool wifiWait(unsigned long ms) {
+  unsigned long t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < ms)
+    delay(250);
+  return WiFi.status() == WL_CONNECTED;
+}
+
+static void wifiJoinRam(const char *ssid, const char *pass) {
+  WiFi.disconnect(false, false);
+  delay(100);
+  esp_wifi_set_storage(WIFI_STORAGE_RAM);
+  WiFi.begin(ssid, pass[0] ? pass : nullptr);
+  esp_wifi_set_storage(WIFI_STORAGE_FLASH);
+}
+
+static void wifiJoinPrimary() {
+  if (!wifi1_ssid[0])
+    return;
+  wifiJoinRam(wifi1_ssid, wifi1_pass);
+  wifiOnBackup = false;
+}
+
+static void wifiJoinBackup() {
+  wifiJoinRam(wifi2_ssid, wifi2_pass);
+  wifiOnBackup = true;
+}
+
+// Reseau memorise (principal) : a lire avant tout passage sur le secours
+static void wifiReadPrimaryName() {
+  wifi_config_t conf;
+  if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK) {
+    memcpy(wifi1_ssid, conf.sta.ssid, 32);
+    wifi1_ssid[32] = 0;
+    memcpy(wifi1_pass, conf.sta.password, 64);
+    wifi1_pass[64] = 0;
+  }
+}
+
+// Au demarrage : principal (20 s) puis secours (20 s) avant d'ouvrir le portail de configuration
+static bool wifiStartWithBackup() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(hostname);
+  wifiReadPrimaryName();
+  if (wifi1_ssid[0]) {
+    WiFi.begin(); // reseau memorise
+    if (wifiWait(20000)) {
+      wifiOnBackup = false;
+      return true;
+    }
+  }
+  Serial.println("Wi-Fi principal injoignable, essai du reseau de secours");
+  wifiJoinBackup();
+  if (wifiWait(20000))
+    return true;
+  wifiOnBackup = false;
+  WiFi.disconnect(false, false);
+  return false;
+}
+
+// En marche : reseau perdu plus d'1 min -> l'autre reseau (essai toutes les minutes) ;
+// sur le secours, recherche du principal toutes les 15 min et retour s'il est visible
+static void wifiWatch() {
+  if (!wifi2_ssid[0])
+    return; // pas de secours : reconnexion automatique de l'ESP32 au reseau principal
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiLostAt = 0;
+    if (wifiOnBackup && wifi1_ssid[0] && currentMillis - wifiLastScan >= 15UL * 60000UL) {
+      wifiLastScan = currentMillis;
+      int n = WiFi.scanNetworks(false, false);
+      bool seen = false;
+      for (int i = 0; i < n; i++)
+        if (WiFi.SSID(i) == wifi1_ssid && WiFi.RSSI(i) > -82)
+          seen = true;
+      WiFi.scanDelete();
+      if (seen) {
+        debugln(F("Wi-Fi principal revenu : retour sur le principal"));
+        wifiJoinPrimary();
+        wifiLostAt = currentMillis | 1;
+        wifiLastTry = currentMillis;
+      }
+    }
+    return;
+  }
+  if (wifiLostAt == 0) {
+    wifiLostAt = currentMillis | 1;
+    wifiLastTry = currentMillis;
+    return;
+  }
+  if (currentMillis - wifiLastTry >= 60000UL) {
+    wifiLastTry = currentMillis;
+    if (wifiOnBackup) {
+      debugln(F("Wi-Fi de secours perdu : essai du principal"));
+      wifiJoinPrimary();
+    } else {
+      debugln(F("Wi-Fi principal perdu : essai du reseau de secours"));
+      wifiJoinBackup();
+      wifiLastScan = currentMillis;
+    }
+  }
+}
+
+static void jsonSafe(char *dst, size_t n, const char *src) {
+  size_t j = 0;
+  for (size_t i = 0; src[i] && j + 1 < n; i++)
+    dst[j++] = (src[i] == '"' || src[i] == '\\' || (unsigned char)src[i] < 0x20) ? '_' : src[i];
+  dst[j] = 0;
+}
+
 void webSetup() {
   web.on("/", HTTP_GET, []() {
     if (!webAuth())
@@ -1485,6 +1624,9 @@ void webSetup() {
         d[kv.first] = kv.second;
     }
     d["ip"] = WiFi.localIP().toString();
+    d["wifi"] = WiFi.SSID();
+    d["wifi_backup"] = wifiOnBackup;
+    d["wifi2"] = wifi2_ssid; // le mot de passe n'est jamais renvoye
     d["mqtt"] = mqttClient.connected();
     d["uptime"] = (unsigned long)(millis() / 1000);
     d["heap"] = (unsigned)ESP.getFreeHeap();
@@ -1535,6 +1677,31 @@ void webSetup() {
     }
     debugln("Page web : " + t + " = " + v);
     mqttCallback("edilkamin/322707E4/" + t + "/set", (byte *)v.c_str(), v.length());
+    web.sendHeader("Cache-Control", "no-store");
+    web.send(200, "text/plain", "ok");
+  });
+  // 2026.12.2 : reseau Wi-Fi de secours (nom vide = supprime ; mot de passe vide = garde l'actuel si meme nom)
+  web.on("/wifi2", HTTP_POST, []() {
+    if (!webAuth())
+      return;
+    if (web.header("X-ECC") != "1") {
+      web.send(403, "text/plain", "refuse");
+      return;
+    }
+    String ss = web.arg("s"), pw = web.arg("p");
+    if (ss.length() > 32 || pw.length() > 64 || (pw.length() > 0 && pw.length() < 8)) {
+      web.send(400, "text/plain", "nom ou mot de passe invalide");
+      return;
+    }
+    bool same = ss == wifi2_ssid;
+    strlcpy(wifi2_ssid, ss.c_str(), sizeof(wifi2_ssid));
+    if (!ss.length())
+      wifi2_pass[0] = 0;
+    else if (pw.length() || !same)
+      strlcpy(wifi2_pass, pw.c_str(), sizeof(wifi2_pass));
+    saveConfigKey("w2s", wifi2_ssid);
+    saveConfigKey("w2p", wifi2_pass);
+    debugln(String("Wi-Fi de secours : ") + (wifi2_ssid[0] ? wifi2_ssid : "aucun"));
     web.sendHeader("Cache-Control", "no-store");
     web.send(200, "text/plain", "ok");
   });
@@ -1917,6 +2084,8 @@ void mqttReconnect() {
                        h.jsonAutodiscoverDiagHeap, true);
     mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_diag_rssi/config",
                        h.jsonAutodiscoverDiagRssi, true);
+    mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_diag_wifi/config",
+                       h.jsonAutodiscoverDiagWifi, true);
     mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_diag_writes_ok/config",
                        h.jsonAutodiscoverDiagWritesOk, true);
     mqttClient.publish("homeassistant/sensor/edilkamin_322707E4_diag_writes_fixed/config",
@@ -2105,6 +2274,10 @@ void setup() {
   WiFiManagerParameter custom_web_pass("web_pass", "mot de passe page web (vide = desactivee)",
                                        web_pass, 32);
 
+  // 2026.12.2 : reseau Wi-Fi de secours (facultatif)
+  WiFiManagerParameter custom_wifi2_ssid("wifi2_ssid", "WiFi de secours : nom (facultatif)", wifi2_ssid, 32);
+  WiFiManagerParameter custom_wifi2_pass("wifi2_pass", "WiFi de secours : mot de passe", wifi2_pass, 64,
+                                         "type='password'");
   WiFiManager wifiManager;
 
   wifiManager.setSaveConfigCallback(saveConfigCallback);
@@ -2115,6 +2288,8 @@ void setup() {
   wifiManager.addParameter(&custom_ntp_server);
   wifiManager.addParameter(&custom_ntp_offset);
   wifiManager.addParameter(&custom_web_pass);
+  wifiManager.addParameter(&custom_wifi2_ssid);
+  wifiManager.addParameter(&custom_wifi2_pass);
 
   wifiManager.setHostname(hostname);
   wifiManager.setTitle("Configuration");
@@ -2126,7 +2301,10 @@ void setup() {
   // 2026.11.2 : sans serveur MQTT (premier demarrage, ou reglages perdus alors que
   // le Wi-Fi est encore connu), le portail Edilkamin_BT_AP s'ouvre quand meme
   bool portalOk;
-  if (mqtt_server[0]) {
+  if (mqtt_server[0] && wifi2_ssid[0] && wifiStartWithBackup()) {
+    // 2026.12.2 : reseau principal ou de secours joint sans portail
+    portalOk = true;
+  } else if (mqtt_server[0]) {
     portalOk = wifiManager.autoConnect("Edilkamin_BT_AP");
   } else {
     // Reglages MQTT a saisir : page « Setup » (parametres seuls, le Wi-Fi connu est
@@ -2175,6 +2353,12 @@ void setup() {
   strcpy(ntp_offset, custom_ntp_offset.getValue());
   if (shouldSaveConfig)
     strlcpy(web_pass, custom_web_pass.getValue(), sizeof(web_pass));
+  if (shouldSaveConfig) {
+    strlcpy(wifi2_ssid, custom_wifi2_ssid.getValue(), sizeof(wifi2_ssid));
+    strlcpy(wifi2_pass, custom_wifi2_pass.getValue(), sizeof(wifi2_pass));
+  }
+  if (!wifiOnBackup)
+    wifiReadPrimaryName();
 
   if (shouldSaveConfig) {
     Serial.println("saving config");
@@ -2205,6 +2389,7 @@ void setup() {
 
 void loop() {
   currentMillis = millis();
+  wifiWatch();        // 2026.12.2 : reseau Wi-Fi de secours
   web.handleClient(); // 2026.11.2 : page web
   if (otaPending) // 2026.11.2 : mise a jour demandee par Home Assistant
     otaRun();

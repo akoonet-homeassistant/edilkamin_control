@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.1",
+  "version": "2026.12.2",
   "url": "firmware.bin",
-  "md5": "728b781237828f91ac48228495181e6a",
+  "md5": "61efec42c720942cbe97e55804ce556f",
   "release_url": "https://akoonet-homeassistant.github.io/edilkamin_control/webflash/",
-  "summary": "Planning de secours : une plage en mode Arrêt éteint le poêle (programmations en Arrêt d'Edilkamin Control 2026.12.1). La page web affiche « Arrêt » pour ces plages."
+  "summary": "Réseau WiFi de secours : utilisé quand le WiFi principal est injoignable (au démarrage ou plus d'1 min en marche), retour au principal dès qu'il est visible. Réglage sur la page web de l'ESP32 ; nouveau capteur « ESP32 réseau WiFi »."
 }
