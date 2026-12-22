@@ -177,7 +177,7 @@ climate: climate.poele
 | ![Carte](docs/screenshots/carte.png) | ![Carte sombre](docs/screenshots/carte_sombre.png) |
 
 - **Présentation « Vitrine »** (2026.12.8) : le poêle à gauche (flamme quand il chauffe, rien dans la vitre à l'arrêt ou en veille), à droite l'état, la consigne en grand entre − et +, la température actuelle, la puissance et les ventilations. Police ronde (Nunito, chargée depuis Google Fonts ; sans Internet, police ronde du système ou police de Home Assistant). Les couleurs suivent le thème clair ou sombre de Home Assistant.
-- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). En veille, le gros bouton laisse la place à un bouton **Éteindre** dans Ventilation & modes, à côté du Stand-by (sans cette partie, un petit bouton reste sous le poêle) ; un appui demande « Éteindre ? » puis l'arrête vraiment. Un arrêt par le Stand-by se reconnaît au thermostat qui reste sur « Chauffage » jusqu'à la fin de l'extinction ; au démarrage de Home Assistant, l'intégration relit l'historique des 24 dernières heures pour retrouver une mise en veille.
+- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). Le bouton **Éteindre** (allumé ou en veille) ou **Allumer** (éteint) est toujours à la même place, dans Ventilation & modes, à côté de Stand-by et Silence (2026.12.9) ; si cette partie est masquée, il s'affiche sous le poêle. Un appui demande « Éteindre ? » ou « Allumer ? », le second envoie l'ordre. Un arrêt par le Stand-by se reconnaît au thermostat qui reste sur « Chauffage » jusqu'à la fin de l'extinction ; au démarrage de Home Assistant, l'intégration relit l'historique des 24 dernières heures pour retrouver une mise en veille.
 
   ![Allumé, En veille, Éteint](docs/screenshots/bouton_etats.png)
 - **Thermomètre** : un capteur de température choisi dans l'éditeur s'affiche sous le titre (« Salon : 21,6°C ») ; un appui ouvre sa fiche.
@@ -196,6 +196,7 @@ climate: climate.poele
 
 #### Programmations
 
+- **Activée / Désactivée** (titre Programmation) : un appui active ou désactive toute la programmation.
 - **Gérer ›** (titre Programmation) ouvre le menu : liste, modification, création et suppression.
 - **Bande des plages** (2026.12.8) : les programmations défilent en cartes, la plage en cours en premier (« EN COURS »), avec nom, horaires, jours, étiquettes courtes (puissance, ventilations hors Auto, Marche / Stand-by, Silence) et consigne réglable par − / +. Un appui sur une carte ouvre sa modification (c'est là que se trouve l'interrupteur d'activation ; une plage inactive est pâlie). Au doigt : glisser ; à la souris : molette, glisser, flèches ‹ › au survol ou points sous la bande.
 - **Replier / déployer** : un appui sur le titre « Programmation » (flèche ▸ / ▾) replie la bande sur la plage en cours et, à côté, la suivante (« ENSUITE » et son heure : celle qui démarre à la fin de la plage en cours, même quand une programmation est forcée ; jours de la semaine pris en compte). L'état est retenu sur chaque appareil.
@@ -489,7 +490,7 @@ climate: climate.stove
 | ![Card](docs/screenshots/carte.png) | ![Dark card](docs/screenshots/carte_sombre.png) |
 
 - **“Showcase” layout** (2026.12.8): the stove on the left (flame when heating, nothing behind the glass when off or on standby), on the right the state, the large setpoint between − and +, the current temperature, power and fans. Rounded font (Nunito, loaded from Google Fonts; offline, the system rounded font or Home Assistant's font). Colours follow Home Assistant's light or dark theme.
-- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). On standby, the big button gives way to a **Turn off** button in Fans & modes, next to Standby (without that part, a small button stays under the stove); a tap asks “Turn off?” and then really stops it. A Standby stop is recognised by the thermostat staying on “Heat” until the end of the shutdown; when Home Assistant starts, the integration reads the last 24 hours of history to find a standby stop.
+- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). The **Turn off** (on or standby) or **Turn on** (off) button always stays in the same place, in Fans & modes, next to Standby and Silent (2026.12.9); if that part is hidden, it is shown under the stove. One tap asks “Turn off?” or “Turn on?”, the second sends the order. A Standby stop is recognised by the thermostat staying on “Heat” until the end of the shutdown; when Home Assistant starts, the integration reads the last 24 hours of history to find a standby stop.
 
   ![On, Standby, Off](docs/screenshots/bouton_etats.png)
 - **Thermometer**: a temperature sensor chosen in the editor is shown under the title (“Living room: 21.6°C”); a tap opens its details.
@@ -508,6 +509,7 @@ climate: climate.stove
 
 #### Schedules
 
+- **Enabled / Disabled** (Schedule title): a tap enables or disables the whole schedule.
 - **Manage ›** (Schedules title) opens the menu: list, edit, create and delete.
 - **Slot strip** (2026.12.8): schedules scroll as cards, the running slot first (“IN PROGRESS”), with name, times, days, short tags (power, fans other than Auto, Run / Standby, Silent) and setpoint adjustable with − / +. Tapping a card opens its edit sheet (where the activation switch is; an inactive slot is faded). Touch: swipe; mouse: wheel, drag, ‹ › arrows on hover or the dots under the strip.
 - **Fold / unfold**: tapping the “Schedules” title (▸ / ▾ arrow) folds the strip down to the running slot and, next to it, the next one (“NEXT” and its time: the one starting when the running slot ends, even when a schedule is forced; weekdays taken into account). The state is kept on each device.

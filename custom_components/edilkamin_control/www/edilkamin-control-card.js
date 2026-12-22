@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.8";
+const ECC_VERSION = "2026.12.9";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -17,12 +17,12 @@ const ECC_I18N = {
     off: "Éteint", ignition: "Allumage", on: "En chauffe", shutdown: "Extinction",
     alarm: "Alarme", standby_wait: "En veille (Stand-by)", unknown: "Inconnu", unavailable: "Indisponible",
     lit: "Allumé", unlit: "Éteint", asleep: "En veille", confirm_on: "Allumer ?", confirm_off: "Éteindre ?",
-    tap_off: "toucher pour éteindre", tap_on: "toucher pour allumer", inactive: "Inactive", now_temp: "Actuellement", turn_off: "Éteindre", bag: "sac", in_total: "au total", stopped_v: "Arrêt", next_up: "Ensuite", tomorrow: "demain", relight_below: "relance sous", manage_short: "Gérer",
+    tap_off: "toucher pour éteindre", tap_on: "toucher pour allumer", inactive: "Inactive", now_temp: "Actuellement", turn_off: "Éteindre", turn_on: "Allumer", bag: "sac", in_total: "au total", stopped_v: "Arrêt", next_up: "Ensuite", tomorrow: "demain", relight_below: "relance sous", manage_short: "Gérer",
     power: "Puissance", power_auto: "Auto", in_progress: "en cours",
     setpoint: "Consigne", room: "Ambiante", current_temp: "Température actuelle", hvac_heat: "Chauffage", hvac_off: "Éteint", fans: "Ventilation & modes",
     fan1: "Ventilation 1", fan2: "Ventilation 2", relax: "Relax (silence)", standby: "Stand-by",
     stopped: "arrêté", stop: "Arrêt",
-    planning: "Programmation", planning_on: "Programmation activée", planning_off: "Programmation désactivée",
+    planning: "Programmation", planning_on: "Programmation activée", planning_off: "Programmation désactivée", planning_on_s: "Activée", planning_off_s: "Désactivée",
     no_profile: "Aucun profil", forced: "forcé", automatic: "Automatique",
     override: "Consigne manuelle", override_txt: "maintenue jusqu’au prochain changement de plage",
     manual: "Réglages manuels", manual_txt: "ventilations, puissance, stand-by gardés jusqu’à",
@@ -55,12 +55,12 @@ const ECC_I18N = {
     off: "Off", ignition: "Igniting", on: "Heating", shutdown: "Shutting down",
     alarm: "Alarm", standby_wait: "Standby (waiting)", unknown: "Unknown", unavailable: "Unavailable",
     lit: "On", unlit: "Off", asleep: "Standby", confirm_on: "Turn on?", confirm_off: "Turn off?",
-    tap_off: "tap to turn off", tap_on: "tap to turn on", inactive: "Inactive", now_temp: "Currently", turn_off: "Turn off", bag: "bag", in_total: "in total", stopped_v: "Off", next_up: "Next", tomorrow: "tomorrow", relight_below: "relights below", manage_short: "Manage",
+    tap_off: "tap to turn off", tap_on: "tap to turn on", inactive: "Inactive", now_temp: "Currently", turn_off: "Turn off", turn_on: "Turn on", bag: "bag", in_total: "in total", stopped_v: "Off", next_up: "Next", tomorrow: "tomorrow", relight_below: "relights below", manage_short: "Manage",
     power: "Power", power_auto: "Auto", in_progress: "now",
     setpoint: "Setpoint", room: "Room", current_temp: "Current temperature", hvac_heat: "Heat", hvac_off: "Off", fans: "Fans & modes",
     fan1: "Fan 1", fan2: "Fan 2", relax: "Relax (silent)", standby: "Standby",
     stopped: "stopped", stop: "Off",
-    planning: "Schedule", planning_on: "Schedule enabled", planning_off: "Schedule disabled",
+    planning: "Schedule", planning_on: "Schedule enabled", planning_off: "Schedule disabled", planning_on_s: "Enabled", planning_off_s: "Disabled",
     no_profile: "No profile", forced: "forced", automatic: "Automatic",
     override: "Manual setpoint", override_txt: "kept until the next slot change",
     manual: "Manual settings", manual_txt: "fans, power, standby kept until",
@@ -444,7 +444,7 @@ class EdilkaminControlCard extends HTMLElement {
           <div class="hsub">${puis}<br>${ventil}</div>
         </div>
       </div>
-      ${asleep && this._config.show_modes ? "" : `<button class="pw ${pwCls}" data-act="power"><ha-icon icon="${pwIcon}"></ha-icon><span>${eccE(pwTxt)}</span></button>`}
+      ${this._config.show_modes ? "" : `<button class="pw ${pwCls}" data-act="power"><ha-icon icon="${pwIcon}"></ha-icon><span>${eccE(pwTxt)}</span></button>`}
     </div>`;
   }
 
@@ -662,10 +662,11 @@ class EdilkaminControlCard extends HTMLElement {
         return `<button class="btn ${on ? "act" : ""}" data-act="silence"><ha-icon icon="mdi:volume-off"></ha-icon><span>${this._t("silence")}</span><span class="dot ${on ? "on" : ""}"></span></button>`;
       })() : "";
       const items = [tog("standby", "mdi:sleep", this._t("standby")), sil].filter(Boolean);
-      // Poêle en veille : le bouton pour l'éteindre vraiment est rangé ici, avec le Stand-by
-      if (this._config.show_header && this._stoveState() === "standby") {
-        const conf = this._confirm === "power";
-        items.push(`<button class="btn ${conf ? "confirm" : "asleepbtn"}" data-act="power"><ha-icon icon="mdi:power"></ha-icon><span>${eccE(conf ? this._t("confirm_off") : this._t("turn_off"))}</span></button>`);
+      // Marche/arrêt du poêle : toujours ici, à la même place, que le poêle soit allumé, en veille ou éteint
+      if (this._config.show_header) {
+        const conf = this._confirm === "power", off = this._stoveState() === "off";
+        const txt = conf ? (off ? "confirm_on" : "confirm_off") : (off ? "turn_on" : "turn_off");
+        items.push(`<button class="btn ${conf ? "confirm" : off ? "onbtn" : "asleepbtn"}" data-act="power"><ha-icon icon="mdi:power"></ha-icon><span>${eccE(this._t(txt))}</span></button>`);
       }
       return `<div class="row2 ${items.length > 2 ? "three" : ""}">${items.join("")}</div>`;
     })()}`;
@@ -704,8 +705,8 @@ class EdilkaminControlCard extends HTMLElement {
       : this._t("planning");
     const gerer = this._config.show_header !== false ? `<button class="link" data-act="page" data-page="list">${this._t("manage_short")} ›</button>` : "";
     out.push(`<div class="sec-title">${title}<span class="sec-r">
-      ${planning ? `<button class="mini ${planning.state === "on" ? "on" : ""}" data-act="toggle" data-entity="${eccE(r.planning)}">
-        <ha-icon icon="${planning.state === "on" ? "mdi:calendar-check" : "mdi:calendar-remove"}"></ha-icon>${this._t(planning.state === "on" ? "planning_on" : "planning_off")}</button>` : ""}${gerer}</span></div>`);
+      ${planning ? `<button class="mini ${planning.state === "on" ? "on" : ""}" data-act="toggle" data-entity="${eccE(r.planning)}" title="${this._t(planning.state === "on" ? "planning_on" : "planning_off")}" aria-label="${this._t(planning.state === "on" ? "planning_on" : "planning_off")}">
+        <ha-icon icon="${planning.state === "on" ? "mdi:calendar-check" : "mdi:calendar-remove"}"></ha-icon>${this._t(planning.state === "on" ? "planning_on_s" : "planning_off_s")}</button>` : ""}${gerer}</span></div>`);
     // Fenêtre ouverte : coupure en attente ou poêle coupé
     const win = this._s("window_cut");
     if (win && (win.state === "on" || win.attributes?.cut_at)) {
@@ -1614,8 +1615,14 @@ ha-card button, ha-card select { font-family: inherit; }
 .pw ha-icon { --mdc-icon-size: 20px; }
 .pw.on { background: linear-gradient(135deg, #ff8a3d, #e24f16); color: #fff; box-shadow: 0 10px 22px -10px rgba(240,90,20,.8); }
 .pw.asleep { background: transparent; color: #b07000; border: 1.5px solid #ffc85c; width: auto; height: 40px; padding: 0 18px; margin: 14px auto 0; font-size: 13px; border-radius: 14px; }
-.row2.three { grid-template-columns: repeat(3, 1fr); }
+.row2.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.row2.three .btn { padding: 0 9px; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.row2.three .btn ha-icon { --mdc-icon-size: 18px; flex: none; }
+.row2.three .btn .dot { width: 8px; height: 8px; flex: none; }
+.row2.three .btn[data-act="power"] { justify-content: center; }
+@media (max-width: 360px) { .row2.three .btn ha-icon { display: none; } .hbig { font-size: 36px; } .hbig sup { font-size: 16px; top: 3px; } }
 .btn.asleepbtn { background: transparent; border: 1.5px solid #ffc85c; color: #b07000; } .btn.asleepbtn ha-icon { color: #b07000; }
+.btn.onbtn { background: var(--ecc-accent); color: #fff; } .btn.onbtn ha-icon { color: #fff; }
 .swrap { position: relative; }
 .sarr { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 32px; height: 32px; border-radius: 50%; background: var(--card-background-color, #fff); box-shadow: 0 2px 8px rgba(0,0,0,.18); display: none; align-items: center; justify-content: center; }
 .sarr.l { left: -4px; } .sarr.r { right: -4px; }
@@ -1626,7 +1633,10 @@ ha-card button, ha-card select { font-family: inherit; }
 .pw.off { background: var(--primary-text-color, #1d1a22); color: var(--card-background-color, #fff); }
 .pw.confirm { background: rgba(229,57,53,.15); color: #e53935; }
 .pw:active { transform: scale(.98); }
-.sec-r { display: inline-flex; align-items: center; gap: 10px; }
+.sec-r { display: inline-flex; align-items: center; gap: 10px; flex: none; margin-left: auto; }
+.sec-r .mini, .sec-r .link { white-space: nowrap; }
+.sec-r .mini ha-icon { --mdc-icon-size: 16px; }
+.sec-title:has(.sec-r) { flex-wrap: wrap; gap: 6px 8px; }
 .link { color: var(--ecc-accent); font-size: 13px; font-weight: 600; padding: 0; }
 .sec-title { font-size: 16px; font-weight: 800; }
 .ptemp { font-weight: 700 !important; }
