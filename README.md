@@ -220,7 +220,7 @@ climate: climate.poele
 
 #### Suivi
 
-- **Jauges** (2026.12.8) : Granulés (anneau : autonomie estimée / durée moyenne d'un réservoir, heures restantes au centre, ambre quand le réservoir est bientôt vide), Allumages (nombre du jour), Alarme (coche verte, ou point d'exclamation rouge et nom de l'alarme).
+- **Jauges** (2026.12.8) : Granulés (2026.12.10 : décompte jusqu'à l'alerte « Réservoir bientôt vide » — seuil d'alerte moins la chauffe depuis le remplissage, avec une décimale ; une fois le seuil passé, tuile ambre et dépassement affiché, par exemple « +0,4 h après alerte » ; sans seuil ni compteur, autonomie estimée), Allumages (nombre du jour), Alarme (coche verte, ou point d'exclamation rouge et nom de l'alarme).
 - **Tuile Allumages** : un appui ouvre les allumages des 3 derniers jours, regroupés par jour.
 
 ![Allumages](docs/screenshots/menu_allumages.png)
@@ -533,7 +533,7 @@ climate: climate.stove
 
 #### Tracking
 
-- **Gauges** (2026.12.8): Pellets (ring: estimated autonomy / average hopper duration, remaining hours in the centre, amber when the hopper is nearly empty), Ignitions (today's count), Alarm (green tick, or red exclamation mark and alarm name).
+- **Gauges** (2026.12.8): Pellets (2026.12.10: countdown to the “Hopper nearly empty” alert — alert threshold minus burn time since refill, with one decimal; once the threshold is passed, amber tile showing the overrun, e.g. “+0.4 h past alert”; without threshold or counter, estimated autonomy), Ignitions (today's count), Alarm (green tick, or red exclamation mark and alarm name).
 - **Ignitions tile**: a tap opens the ignitions of the last 3 days, grouped by day.
 
 ![Ignitions](docs/screenshots/menu_allumages.png)

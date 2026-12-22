@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.9";
+const ECC_VERSION = "2026.12.10";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -17,7 +17,7 @@ const ECC_I18N = {
     off: "Éteint", ignition: "Allumage", on: "En chauffe", shutdown: "Extinction",
     alarm: "Alarme", standby_wait: "En veille (Stand-by)", unknown: "Inconnu", unavailable: "Indisponible",
     lit: "Allumé", unlit: "Éteint", asleep: "En veille", confirm_on: "Allumer ?", confirm_off: "Éteindre ?",
-    tap_off: "toucher pour éteindre", tap_on: "toucher pour allumer", inactive: "Inactive", now_temp: "Actuellement", turn_off: "Éteindre", turn_on: "Allumer", bag: "sac", in_total: "au total", stopped_v: "Arrêt", next_up: "Ensuite", tomorrow: "demain", relight_below: "relance sous", manage_short: "Gérer",
+    tap_off: "toucher pour éteindre", tap_on: "toucher pour allumer", inactive: "Inactive", now_temp: "Actuellement", turn_off: "Éteindre", turn_on: "Allumer", bag: "sac", before_alert: "avant l'alerte", past_alert: "après alerte", in_total: "au total", stopped_v: "Arrêt", next_up: "Ensuite", tomorrow: "demain", relight_below: "relance sous", manage_short: "Gérer",
     power: "Puissance", power_auto: "Auto", in_progress: "en cours",
     setpoint: "Consigne", room: "Ambiante", current_temp: "Température actuelle", hvac_heat: "Chauffage", hvac_off: "Éteint", fans: "Ventilation & modes",
     fan1: "Ventilation 1", fan2: "Ventilation 2", relax: "Relax (silence)", standby: "Stand-by",
@@ -55,7 +55,7 @@ const ECC_I18N = {
     off: "Off", ignition: "Igniting", on: "Heating", shutdown: "Shutting down",
     alarm: "Alarm", standby_wait: "Standby (waiting)", unknown: "Unknown", unavailable: "Unavailable",
     lit: "On", unlit: "Off", asleep: "Standby", confirm_on: "Turn on?", confirm_off: "Turn off?",
-    tap_off: "tap to turn off", tap_on: "tap to turn on", inactive: "Inactive", now_temp: "Currently", turn_off: "Turn off", turn_on: "Turn on", bag: "bag", in_total: "in total", stopped_v: "Off", next_up: "Next", tomorrow: "tomorrow", relight_below: "relights below", manage_short: "Manage",
+    tap_off: "tap to turn off", tap_on: "tap to turn on", inactive: "Inactive", now_temp: "Currently", turn_off: "Turn off", turn_on: "Turn on", bag: "bag", before_alert: "before alert", past_alert: "past alert", in_total: "in total", stopped_v: "Off", next_up: "Next", tomorrow: "tomorrow", relight_below: "relights below", manage_short: "Manage",
     power: "Power", power_auto: "Auto", in_progress: "now",
     setpoint: "Setpoint", room: "Room", current_temp: "Current temperature", hvac_heat: "Heat", hvac_off: "Off", fans: "Fans & modes",
     fan1: "Fan 1", fan2: "Fan 2", relax: "Relax (silent)", standby: "Standby",
@@ -1073,20 +1073,26 @@ class EdilkaminControlCard extends HTMLElement {
     const lab = this._v("alarm_label");
     const low = this._v("pellet") === "Empty";
     const graph = this._config.show_graph ? `<div class="graph">${this._graph()}</div>` : "";
-    // Jauges : réservoir (autonomie / durée moyenne d'un réservoir), allumages du jour, alarme
+    // Jauges : réservoir (décompte jusqu'à l'alerte « bientôt vide », sinon autonomie / durée moyenne), allumages du jour, alarme
     const num = (k) => { const v = this._v(k); return v === undefined || v === null || v === "" || isNaN(Number(v)) ? null : Number(v); };
+    const burned = num("res_hours"), alertH = num("res_alert");
     const auto = num("res_auto"), avg = num("res_avg");
     const warn = low || this._v("res_low") === "on";
-    const pct = auto != null && avg ? Math.max(0, Math.min(1, auto / avg)) : null;
+    const toAlert = burned != null && alertH ? alertH - burned : null; // négatif : alerte dépassée de -toAlert heures
+    const over = toAlert != null && toAlert < 0 ? -toAlert : null;
+    const pct = over != null ? 1 : toAlert != null ? Math.min(1, toAlert / alertH) : auto != null && avg ? Math.max(0, Math.min(1, auto / avg)) : null;
     const C = 2 * Math.PI * 32;
-    const gcol = warn ? "#e67e22" : "#f0a020";
-    const gval = low ? "!" : auto != null ? `${Math.round(auto)} h` : this._t("ok");
+    const gcol = warn || over != null ? "#e67e22" : "#f0a020";
+    const hfmt = (h) => `${this._fmt(Math.floor(h * 10 + 1e-6) / 10, 1)} h`; // une décimale, sans arrondir vers le haut
+    const left = toAlert != null ? Math.max(0, toAlert) : auto;
+    const gval = low ? "!" : over != null ? `+${hfmt(over)}` : left != null ? hfmt(left) : this._t("ok");
+    const gsub = low ? `+ 1 ${this._t("bag")}` : over != null ? this._t("past_alert") : toAlert != null ? this._t("before_alert") : `+ 1 ${this._t("bag")}`;
     const pellet = this._resolved.pellet || this._resolved.res_hours || this._resolved.res_auto ? `
-      <div class="gt ${warn ? "warn" : ""}" data-act="page" data-page="pellet">
+      <div class="gt ${warn || over != null ? "warn" : ""}" data-act="page" data-page="pellet">
         <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" class="gtrack"/>
-          ${pct != null ? `<circle cx="40" cy="40" r="32" fill="none" stroke="${gcol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>` : ""}
-          <text x="40" y="49" text-anchor="middle" class="gnum" fill="${warn ? "#c0620f" : "#b36b00"}">${eccE(gval)}</text></svg>
-        <span class="gl">${this._t("pellets")}</span><span class="gx" style="color:var(--ecc-accent)">+ 1 ${this._t("bag")}</span></div>` : "";
+          ${pct ? `<circle cx="40" cy="40" r="32" fill="none" stroke="${gcol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>` : ""}
+          <text x="40" y="49" text-anchor="middle" class="gnum" fill="${warn || over != null ? "#c0620f" : "#b36b00"}" ${gval.length > 4 ? `style="font-size:${gval.length > 5 ? 17 : 21}px"` : ""}>${eccE(gval)}</text></svg>
+        <span class="gl">${this._t("pellets")}</span><span class="gx" style="color:${gsub.startsWith("+") ? "var(--ecc-accent)" : over != null ? "#c0620f" : "var(--secondary-text-color)"}">${eccE(gsub)}</span></div>` : "";
     const hist = this._s("ign_hist")?.attributes?.history || [];
     const dk = (d) => d.toLocaleDateString("sv"), tk = dk(new Date());
     const nToday = hist.filter((x) => { const d = new Date(x.start); return !isNaN(d) && dk(d) === tk; }).length;
