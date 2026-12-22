@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.7";
+const ECC_VERSION = "2026.12.8";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -17,6 +17,7 @@ const ECC_I18N = {
     off: "Éteint", ignition: "Allumage", on: "En chauffe", shutdown: "Extinction",
     alarm: "Alarme", standby_wait: "En veille (Stand-by)", unknown: "Inconnu", unavailable: "Indisponible",
     lit: "Allumé", unlit: "Éteint", asleep: "En veille", confirm_on: "Allumer ?", confirm_off: "Éteindre ?",
+    tap_off: "toucher pour éteindre", tap_on: "toucher pour allumer", inactive: "Inactive", now_temp: "Actuellement", turn_off: "Éteindre", bag: "sac", in_total: "au total", stopped_v: "Arrêt", next_up: "Ensuite", tomorrow: "demain", relight_below: "relance sous", manage_short: "Gérer",
     power: "Puissance", power_auto: "Auto", in_progress: "en cours",
     setpoint: "Consigne", room: "Ambiante", current_temp: "Température actuelle", hvac_heat: "Chauffage", hvac_off: "Éteint", fans: "Ventilation & modes",
     fan1: "Ventilation 1", fan2: "Ventilation 2", relax: "Relax (silence)", standby: "Stand-by",
@@ -54,6 +55,7 @@ const ECC_I18N = {
     off: "Off", ignition: "Igniting", on: "Heating", shutdown: "Shutting down",
     alarm: "Alarm", standby_wait: "Standby (waiting)", unknown: "Unknown", unavailable: "Unavailable",
     lit: "On", unlit: "Off", asleep: "Standby", confirm_on: "Turn on?", confirm_off: "Turn off?",
+    tap_off: "tap to turn off", tap_on: "tap to turn on", inactive: "Inactive", now_temp: "Currently", turn_off: "Turn off", bag: "bag", in_total: "in total", stopped_v: "Off", next_up: "Next", tomorrow: "tomorrow", relight_below: "relights below", manage_short: "Manage",
     power: "Power", power_auto: "Auto", in_progress: "now",
     setpoint: "Setpoint", room: "Room", current_temp: "Current temperature", hvac_heat: "Heat", hvac_off: "Off", fans: "Fans & modes",
     fan1: "Fan 1", fan2: "Fan 2", relax: "Relax (silent)", standby: "Standby",
@@ -330,6 +332,40 @@ class EdilkaminControlCard extends HTMLElement {
   }
 
   _bind() {
+    const strip = this.shadowRoot.querySelector(".profiles.strip");
+    if (strip) {
+      strip.scrollLeft = this._stripX || 0;
+      const dots = [...this.shadowRoot.querySelectorAll(".pdots i")];
+      const wrap = strip.parentElement;
+      const sync = () => {
+        this._stripX = strip.scrollLeft;
+        const w = strip.firstElementChild ? strip.firstElementChild.offsetWidth + 10 : 1;
+        const max = strip.scrollWidth - strip.clientWidth;
+        const i = strip.scrollLeft >= max - 2 ? dots.length - 1 : Math.round(strip.scrollLeft / w);
+        dots.forEach((d, k) => d.classList.toggle("a", k === i));
+        wrap.classList.toggle("atl", strip.scrollLeft <= 2);
+        wrap.classList.toggle("atr", strip.scrollLeft >= max - 2);
+      };
+      strip.addEventListener("scroll", sync, { passive: true });
+      // Souris : la molette fait défiler la bande, et on peut la faire glisser
+      strip.addEventListener("wheel", (ev) => {
+        if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+        const max = strip.scrollWidth - strip.clientWidth;
+        if ((ev.deltaY < 0 && strip.scrollLeft <= 0) || (ev.deltaY > 0 && strip.scrollLeft >= max)) return;
+        ev.preventDefault(); strip.scrollBy({ left: ev.deltaY, behavior: "auto" });
+      }, { passive: false });
+      let drag = null;
+      strip.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "mouse" && !ev.target.closest("button")) drag = { x: ev.clientX, s: strip.scrollLeft, moved: false }; });
+      strip.addEventListener("pointermove", (ev) => {
+        if (!drag) return;
+        const dx = ev.clientX - drag.x;
+        if (Math.abs(dx) > 4) { drag.moved = true; strip.classList.add("dragging"); }
+        if (drag.moved) strip.scrollLeft = drag.s - dx;
+      });
+      const end = () => { if (drag?.moved) { this._dragged = Date.now(); } drag = null; strip.classList.remove("dragging"); };
+      strip.addEventListener("pointerup", end); strip.addEventListener("pointerleave", end);
+      (window.requestAnimationFrame || setTimeout)(sync);
+    }
     this.shadowRoot.querySelectorAll("[data-act]").forEach((el) => el.addEventListener("click", (ev) => this._onAction(ev, el)));
     this.shadowRoot.querySelectorAll("select[data-sel]").forEach((el) => el.addEventListener("change", () => this._onSelect(el)));
     this.shadowRoot.querySelectorAll("select[data-dd]").forEach((el) => el.addEventListener("change", () => this._onDD(el)));
@@ -380,25 +416,35 @@ class EdilkaminControlCard extends HTMLElement {
 
     const ss = this._stoveState(), on = ss === "on", asleep = ss === "standby";
     const conf = this._confirm === "power";
+    // Vitrine : poêle à gauche, consigne en grand à droite, gros bouton marche/arrêt
+    const step = Number(a.target_temp_step) || 0.5;
+    const target = Number(a.temperature), cur = Number(a.current_temperature);
+    const txt = Number.isFinite(target) ? this._fmt(target, step < 1 ? 1 : 0) : "—";
+    const amb = `${this._t("now_temp")} ${Number.isFinite(cur) ? this._fmt(cur) + "°" : "—"}`
+      + (asleep && Number.isFinite(target) ? `\n${this._t("relight_below")} ${this._fmt(target)}°` : "");
+    const pillCls = ph === "alarm" ? "alarm" : asleep ? "asleep" : on ? "on" : "off";
+    const pwCls = conf ? "confirm" : on ? "on" : asleep ? "asleep" : "off";
+    const pwIcon = on ? "mdi:fire" : asleep ? "mdi:sleep" : "mdi:power";
+    const pwTxt = conf ? this._t(on || asleep ? "confirm_off" : "confirm_on")
+      : `${this._t(on ? "lit" : asleep ? "asleep" : "unlit")} · ${this._t(on || asleep ? "tap_off" : "tap_on")}`;
     return `
-    <div class="head">
-      <div class="title">${eccE(this._config.title || this._t("title"))}${this._thermometer()}</div>
-      <div class="hdr-right">${profChip}</div>
-      <div class="state" style="color:${stc}">${eccE(etat)}</div>
-      <div class="anim">${this._stove(ph, veille, low)}</div>
-      <div class="thermo">${this._dial(a, ph)}</div>
-      <div class="infos">${puis}<br>${ventil}${low ? `<br><span class="red">⚠ ${this._t("pellets_low")}</span>` : ""}</div>
-    </div>
-    <div class="row2">
-      <button class="btn ${on ? "hot" : asleep ? "asleep" : ""} ${conf ? "confirm" : ""}" data-act="power">
-        <ha-icon icon="${on ? "mdi:fire" : asleep ? "mdi:sleep" : "mdi:fire-off"}"></ha-icon>
-        <span>${conf ? this._t(on || asleep ? "confirm_off" : "confirm_on") : this._t(on ? "lit" : asleep ? "asleep" : "unlit")}</span>
-      </button>
-      ${this._resolved.planning || this._resolved.profiles.length ? `<button class="btn" data-act="page" data-page="list">
-        <ha-icon icon="mdi:calendar-edit"></ha-icon><span>${this._t("manage")}</span>
-      </button>` : `<button class="btn" data-act="more" data-entity="${eccE(this._resolved.climate)}">
-        <ha-icon icon="mdi:tune-variant"></ha-icon><span>${this._t("power")} ${pr === "Auto" ? this._t("power_auto") : eccE(pr.slice(-1))}</span>
-      </button>`}
+    <div class="hero ${pillCls}">
+      <div class="hrow"><div class="title">${eccE(this._config.title || this._t("title"))}${this._thermometer()}</div><div class="hdr-right">${profChip}</div></div>
+      <div class="hmain">
+        <div class="hstove">${this._stove(ph, asleep || veille, low)}</div>
+        <div class="hinfo">
+          <span class="pill ${pillCls}">${eccE(etat)}</span>
+          <div class="hk">${this._t("setpoint")}</div>
+          <div class="hset">
+            <button class="round lg" data-act="sp-" title="-"><ha-icon icon="mdi:minus"></ha-icon></button>
+            <div class="hbig">${eccE(txt)}<sup>°</sup></div>
+            <button class="round lg" data-act="sp+" title="+"><ha-icon icon="mdi:plus"></ha-icon></button>
+          </div>
+          <div class="hamb">${eccE(amb)}</div>
+          <div class="hsub">${puis}<br>${ventil}</div>
+        </div>
+      </div>
+      ${asleep && this._config.show_modes ? "" : `<button class="pw ${pwCls}" data-act="power"><ha-icon icon="${pwIcon}"></ha-icon><span>${eccE(pwTxt)}</span></button>`}
     </div>`;
   }
 
@@ -606,10 +652,23 @@ class EdilkaminControlCard extends HTMLElement {
     <div class="sec-title">${this._t("fans")}</div>
     <div class="dd3 ${fan2 ? "" : "two"}">
       ${this._dd("preset", this._t("power"), presets, cur, (o) => pdisp(o) + (o === "Auto" && o === cur && rp ? ` · P${rp}` : ""))}
-      ${this._dd("fan1", this._t("fan1s"), fanModes, a.fan_mode)}
+      ${this._dd("fan1", this._t("fan1s"), ["__off__", ...fanModes], this._v("relax") === "on" ? "__off__" : a.fan_mode, (o) => (o === "__off__" ? this._t("stopped_v") : o))}
       ${fan2 ? this._dd("fan2", this._t("fan2s"), fan2.attributes.options || [], fan2.state) : ""}
     </div>
-    <div class="row2">${tog("standby", "mdi:sleep", this._t("standby"))}${tog("relax", "mdi:volume-off", this._t("silence"))}</div>`;
+    ${(() => {
+      // Silence : coupe les 2 ventilateurs (Relax pour V1, Arrêt pour V2)
+      const sil = this._s("relax") ? (() => {
+        const on = this._silenceOn();
+        return `<button class="btn ${on ? "act" : ""}" data-act="silence"><ha-icon icon="mdi:volume-off"></ha-icon><span>${this._t("silence")}</span><span class="dot ${on ? "on" : ""}"></span></button>`;
+      })() : "";
+      const items = [tog("standby", "mdi:sleep", this._t("standby")), sil].filter(Boolean);
+      // Poêle en veille : le bouton pour l'éteindre vraiment est rangé ici, avec le Stand-by
+      if (this._config.show_header && this._stoveState() === "standby") {
+        const conf = this._confirm === "power";
+        items.push(`<button class="btn ${conf ? "confirm" : "asleepbtn"}" data-act="power"><ha-icon icon="mdi:power"></ha-icon><span>${eccE(conf ? this._t("confirm_off") : this._t("turn_off"))}</span></button>`);
+      }
+      return `<div class="row2 ${items.length > 2 ? "three" : ""}">${items.join("")}</div>`;
+    })()}`;
   }
 
   _nextSlot() {
@@ -643,9 +702,10 @@ class EdilkaminControlCard extends HTMLElement {
     const title = list
       ? `<button class="fold" data-act="fold"><ha-icon icon="${folded ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>${this._t("planning")}</button>`
       : this._t("planning");
-    out.push(`<div class="sec-title">${title}
+    const gerer = this._config.show_header !== false ? `<button class="link" data-act="page" data-page="list">${this._t("manage_short")} ›</button>` : "";
+    out.push(`<div class="sec-title">${title}<span class="sec-r">
       ${planning ? `<button class="mini ${planning.state === "on" ? "on" : ""}" data-act="toggle" data-entity="${eccE(r.planning)}">
-        <ha-icon icon="${planning.state === "on" ? "mdi:calendar-check" : "mdi:calendar-remove"}"></ha-icon>${this._t(planning.state === "on" ? "planning_on" : "planning_off")}</button>` : ""}</div>`);
+        <ha-icon icon="${planning.state === "on" ? "mdi:calendar-check" : "mdi:calendar-remove"}"></ha-icon>${this._t(planning.state === "on" ? "planning_on" : "planning_off")}</button>` : ""}${gerer}</span></div>`);
     // Fenêtre ouverte : coupure en attente ou poêle coupé
     const win = this._s("window_cut");
     if (win && (win.state === "on" || win.attributes?.cut_at)) {
@@ -685,10 +745,16 @@ class EdilkaminControlCard extends HTMLElement {
     const curName = !curSt || ["Aucun", "none", "unknown", "unavailable", ""].includes(curSt.state) ? null : curSt.state;
     // Repliée : la programmation en cours en entier (horaires, jours, consigne, étiquettes), comme dans la liste
     const curN = this._curN(), curP = curName && r.profiles.find((p) => p.n === curN);
+    // Repliée : la programmation en cours et, à côté, la prochaine
+    const nxt = this._nextProfile();
+    const nextCard = nxt ? this._profileCard(nxt.p, `${this._t("next_up")} · ${nxt.label}`) : "";
     const summary = curP
-      ? `<div class="profiles">${this._profileRow(curP, cur)}</div>`
+      ? `<div class="profiles fold2">${this._profileCard(curP)}${nextCard}</div>`
+      : nextCard ? `<div class="profiles fold2"><div class="pcard none" data-act="fold"><div class="pbadge off">${this._t("in_progress").toUpperCase()}</div><div class="pname">${this._t("no_current")}</div></div>${nextCard}</div>`
       : `<div class="foldsum" data-act="fold"><ha-icon icon="mdi:calendar-clock"></ha-icon><span>${this._t("no_current")}${nx ? ` · ${this._t("next_change")} ${eccE(nx)}` : ""}</span></div>`;
-    out.push(`${list ? (folded ? summary : `<div class="profiles">${r.profiles.map((p) => this._profileRow(p, cur)).join("")}</div>`) : ""}
+    const dots = r.profiles.length > 1 ? `<div class="pdots">${r.profiles.map((p, i) => `<i data-act="strip-go" data-val="${i}" class="${i === 0 ? "a" : ""}"></i>`).join("")}</div>` : "";
+    const ordered = [...r.profiles].sort((x, y) => (y.n === this._curN()) - (x.n === this._curN()));
+    out.push(`${list ? (folded ? summary : `<div class="swrap"><button class="sarr l" data-act="strip" data-val="-1"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="profiles strip">${ordered.map((p) => this._profileCard(p)).join("")}</div><button class="sarr r" data-act="strip" data-val="1"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div>${dots}`) : ""}
       ${manage ? `<button class="add" data-act="page" data-page="list"><ha-icon icon="mdi:calendar-edit"></ha-icon><span>${this._t("manage")}</span></button>` : ""}`);
     return out.join("");
   }
@@ -701,6 +767,80 @@ class EdilkaminControlCard extends HTMLElement {
     const k = wd.join(",");
     const base = wd.length === 7 ? this._t("every_day") : k === "0,1,2,3,4" ? this._t("weekdays") : k === "5,6" ? this._t("weekend") : wd.map((d) => D[d]).join(" ");
     return hol ? `${base} + ${this._t("hol_short")}` : base;
+  }
+
+  /* Carte d'une plage dans la bande défilante (Vitrine) : toucher la carte ouvre son édition */
+  /* Plage suivante : celle qui démarre à la fin de la plage en cours (ou, sans plage en cours, la prochaine à démarrer).
+     Jours de la semaine pris en compte, jours fériés et plages « toute la journée » ignorés. */
+  _nextProfile() {
+    const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+    const lang = this._hass?.locale?.language || "fr";
+    const hmOf = (e) => { const v = this._hass.states[e]?.state; return v && v.includes(":") ? v.split(":").map(Number) : null; };
+    const curN = this._curN(), curP = this._resolved.profiles.find((p) => p.n === curN);
+    let ref = nm, base = 0, inclusive = false;
+    if (curP) {
+      const cs = hmOf(curP.start), ce = hmOf(curP.end);
+      if (cs && ce && (cs[0] !== ce[0] || cs[1] !== ce[1])) {
+        const sm = cs[0] * 60 + cs[1], em = ce[0] * 60 + ce[1];
+        ref = em; inclusive = true;
+        base = em < sm && nm >= sm ? 1 : em > sm && nm >= em ? 1 : 0; // fin de la plage en cours : aujourd'hui ou demain
+      }
+    }
+    let best = null;
+    for (const p of this._resolved.profiles) {
+      const act = this._hass.states[p.active];
+      if (act?.state !== "on" || p.n === curN) continue;
+      const st = hmOf(p.start), en = hmOf(p.end);
+      if (!st || (en && st[0] === en[0] && st[1] === en[1])) continue;
+      const sm = st[0] * 60 + st[1];
+      const wd = (Array.isArray(act.attributes?.days) ? act.attributes.days : []).filter((d) => d < 7);
+      for (let k = base; k < base + 8; k++) {
+        if (k === base && (inclusive ? sm < ref : sm <= ref)) continue;
+        const dow = (now.getDay() + 6 + k) % 7; // 0 = lundi
+        if (wd.length && !wd.includes(dow)) continue;
+        const delta = (k - base) * 1440 + sm - ref;
+        if (!best || delta < best.delta) {
+          const hm = `${String(st[0]).padStart(2, "0")}:${String(st[1]).padStart(2, "0")}`;
+          const when = new Date(now.getTime() + (k * 1440 + sm - nm) * 60000);
+          const label = k === 0 ? hm : k === 1 ? `${this._t("tomorrow")} ${hm}` : `${when.toLocaleDateString(lang, { weekday: "short" })} ${hm}`;
+          best = { p, delta, label };
+        }
+        break;
+      }
+    }
+    return best;
+  }
+
+  _profileCard(p, badge) {
+    const st = (e) => (e ? this._hass.states[e] : undefined);
+    const active = st(p.active)?.state === "on";
+    const name = st(p.name)?.state || `${this._t("profile")} ${p.n}`;
+    const d = (st(p.start)?.state || "").slice(0, 5), f = (st(p.end)?.state || "").slice(0, 5);
+    const sp = st(p.setpoint)?.state;
+    const days = st(p.active)?.attributes?.days;
+    const isCur = this._curN() === p.n;
+    const hours = d && d === f ? this._t("all_day") : `${d} → ${f}`;
+    const v = this._vals(p.n) || {}, off = v.mode === "off", sb = v.mode === "standby";
+    const chip = (txt, cls = "") => `<span class="pt ${cls}">${eccE(txt)}</span>`;
+    const chips = off ? chip(this._t("mode_off"), "stop") : [
+      v.power != null ? chip(v.power === "Auto" ? "P Auto" : String(v.power).replace("Man. ", "")) : "",
+      v.fan1 != null && v.fan1 !== "Auto" ? chip("V1 " + v.fan1) : "",
+      v.fan2 != null && v.fan2 !== "Auto" ? chip("V2 " + v.fan2) : "",
+      chip(sb ? this._t("standby") : this._t("mode_run"), sb ? "sb" : "run"),
+      v.relax ? chip(this._t("silence"), "rx") : "",
+    ].join("");
+    return `
+    <div class="pcard ${isCur ? "cur" : ""} ${active ? "" : "dis"}" data-act="page" data-page="${p.n}">
+      ${badge ? `<div class="pbadge next">${eccE(badge).toUpperCase()}</div>` : isCur ? `<div class="pbadge">${this._t("in_progress").toUpperCase()}</div>` : !active ? `<div class="pbadge off">${this._t("inactive")}</div>` : ""}
+      <div class="pname">${eccE(name)}</div>
+      <div class="phours">${eccE(hours)} · ${eccE(this._days(days))}</div>
+      <div class="ptags">${chips}</div>
+      <div class="pfoot">
+        ${off ? `<span class="ptemp off">—</span>` : `<span class="ptemp">${this._fmt(sp)}°</span>
+        <span class="ppm"><button class="round sm" data-act="num-" data-entity="${eccE(p.setpoint)}"><ha-icon icon="mdi:minus"></ha-icon></button>
+        <button class="round sm" data-act="num+" data-entity="${eccE(p.setpoint)}"><ha-icon icon="mdi:plus"></ha-icon></button></span>`}
+      </div>
+    </div>`;
   }
 
   _profileRow(p, cur) {
@@ -932,25 +1072,39 @@ class EdilkaminControlCard extends HTMLElement {
     const lab = this._v("alarm_label");
     const low = this._v("pellet") === "Empty";
     const graph = this._config.show_graph ? `<div class="graph">${this._graph()}</div>` : "";
+    // Jauges : réservoir (autonomie / durée moyenne d'un réservoir), allumages du jour, alarme
+    const num = (k) => { const v = this._v(k); return v === undefined || v === null || v === "" || isNaN(Number(v)) ? null : Number(v); };
+    const auto = num("res_auto"), avg = num("res_avg");
+    const warn = low || this._v("res_low") === "on";
+    const pct = auto != null && avg ? Math.max(0, Math.min(1, auto / avg)) : null;
+    const C = 2 * Math.PI * 32;
+    const gcol = warn ? "#e67e22" : "#f0a020";
+    const gval = low ? "!" : auto != null ? `${Math.round(auto)} h` : this._t("ok");
+    const pellet = this._resolved.pellet || this._resolved.res_hours || this._resolved.res_auto ? `
+      <div class="gt ${warn ? "warn" : ""}" data-act="page" data-page="pellet">
+        <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" class="gtrack"/>
+          ${pct != null ? `<circle cx="40" cy="40" r="32" fill="none" stroke="${gcol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>` : ""}
+          <text x="40" y="49" text-anchor="middle" class="gnum" fill="${warn ? "#c0620f" : "#b36b00"}">${eccE(gval)}</text></svg>
+        <span class="gl">${this._t("pellets")}</span><span class="gx" style="color:var(--ecc-accent)">+ 1 ${this._t("bag")}</span></div>` : "";
+    const hist = this._s("ign_hist")?.attributes?.history || [];
+    const dk = (d) => d.toLocaleDateString("sv"), tk = dk(new Date());
+    const nToday = hist.filter((x) => { const d = new Date(x.start); return !isNaN(d) && dk(d) === tk; }).length;
+    const ignit = this._resolved.ignitions || this._resolved.ign_hist ? `
+      <div class="gt" data-act="page" data-page="ignitions">
+        <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" fill="rgba(240,107,33,.16)"/>
+          <text x="40" y="49" text-anchor="middle" class="gnum" fill="#c4490f">${eccE(this._resolved.ign_hist ? nToday : ign ?? "—")}</text>
+          ${this._resolved.ign_hist ? `<text x="40" y="55" text-anchor="middle" class="gsm" fill="#c4490f">${this._t("today").toLowerCase()}</text>` : ""}</svg>
+        <span class="gl">${this._t("ignitions")}</span><span class="gx">${this._resolved.ign_hist ? this._t("today").toLowerCase() : "&nbsp;"}</span></div>` : "";
+    const alarm = this._resolved.alarm ? `
+      <div class="gt ${al ? "alarm" : ""}" ${this._resolved.alarm_hist ? `data-act="page" data-page="alarms"` : `data-act="more" data-entity="${eccE(this._resolved.alarm_label || this._resolved.alarm)}"`}>
+        <svg viewBox="0 0 80 80">${al
+          ? `<circle cx="40" cy="40" r="32" fill="rgba(229,57,53,.15)"/><path d="M40 22 v22" stroke="#e53935" stroke-width="7" stroke-linecap="round"/><circle cx="40" cy="56" r="4.5" fill="#e53935"/>`
+          : `<circle cx="40" cy="40" r="32" fill="rgba(46,165,95,.16)"/><path d="M27 41 l9 9 l18 -19" fill="none" stroke="#2e9e5b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
+        <span class="gl">${this._t("alarm")}</span><span class="gx" style="color:${al ? "#e53935" : "#2e9e5b"}">${eccE(al ? (lab || this._t("alarm")) : this._t("none"))}</span></div>` : "";
     return `
     <div class="sec-title">${this._t("tracking")}</div>
     ${graph}
-    <div class="tiles">
-      ${this._resolved.ignitions || this._resolved.ign_hist ? `<div class="tile" data-act="page" data-page="ignitions">
-        <ha-icon icon="mdi:fire-circle" style="color:#f06b21"></ha-icon><span class="tl">${this._t("ignitions")}</span><span class="tv">${eccE(ign ?? "—")}</span></div>` : ""}
-      ${this._resolved.alarm ? tile(al ? "mdi:alert" : "mdi:check-circle", this._t("alarm_now"), al ? (lab || this._t("alarm")) : this._t("none"), al ? "#e53935" : "#2ea55f", this._resolved.alarm_label || this._resolved.alarm, this._resolved.alarm_hist ? "alarms" : null) : ""}
-      ${this._resolved.pellet || this._resolved.res_hours ? this._pelletTile(low) : ""}
-    </div>`;
-  }
-
-  _pelletTile(low) {
-    const h = Number(this._v("res_hours"));
-    const warn = low || this._v("res_low") === "on";
-    const val = low ? this._t("reserve_low") : Number.isFinite(h) && this._resolved.res_hours ? `${Math.round(h)} h` : this._t("ok");
-    const col = warn ? "#e67e22" : "#2ea55f";
-    return `<div class="tile" data-act="page" data-page="pellet">
-      <ha-icon icon="${warn ? "mdi:alert-circle-outline" : "mdi:grain"}" style="color:${col}"></ha-icon><span class="tl">${this._t("pellets")}</span>
-      <span class="tv" style="${warn ? "color:#e67e22" : ""}">${val}</span></div>`;
+    <div class="gtiles">${pellet}${ignit}${alarm}</div>`;
   }
 
   /* Menu « Allumages » : allumages des 3 derniers jours, arrêt, durée, total et moyenne */
@@ -1134,7 +1288,16 @@ class EdilkaminControlCard extends HTMLElement {
     ev.stopPropagation();
     const act = el.dataset.act, ent = el.dataset.entity, val = el.dataset.val, clim = this._resolved.climate;
     const a = this._s("climate")?.attributes || {};
+    if (act === "page" && this._dragged && Date.now() - this._dragged < 300) return; // glisser n'ouvre pas la plage
     switch (act) {
+      case "silence": this._silence(); return;
+      case "strip": case "strip-go": {
+        const strip = this.shadowRoot.querySelector(".profiles.strip");
+        if (!strip) return;
+        const w = strip.firstElementChild ? strip.firstElementChild.offsetWidth + 10 : 200;
+        strip.scrollTo({ left: act === "strip" ? strip.scrollLeft + Number(val) * w : Number(val) * w, behavior: "smooth" });
+        return;
+      }
       case "fold": {
         this._fold = !this._folded();
         try { localStorage.setItem(this._foldKey(), this._fold ? "1" : "0"); } catch (_e) { /* stockage indisponible */ }
@@ -1262,11 +1425,41 @@ class EdilkaminControlCard extends HTMLElement {
     }
   }
 
+  /* Ventilateur 2 : option « Arrêt » de la liste */
+  _fan2Off() {
+    const o = this._s("fan2")?.attributes?.options || [];
+    return o.find((x) => /^(arr|off|stop)/i.test(x)) ?? o[0];
+  }
+  _silenceOn() {
+    if (this._v("relax") !== "on") return false;
+    return !this._resolved.fan2 || this._v("fan2") === this._fan2Off();
+  }
+  _silence() {
+    const key = `ecc-fan2-before-silence-${this._config?.climate || ""}`;
+    const relax = this._resolved.relax, fan2 = this._resolved.fan2;
+    if (this._silenceOn()) {
+      this._call("switch", "turn_off", { entity_id: relax });
+      let prev = null; try { prev = localStorage.getItem(key); } catch (_e) { /* stockage indisponible */ }
+      const opts = this._s("fan2")?.attributes?.options || [];
+      if (fan2) this._call("select", "select_option", { entity_id: fan2, option: prev && opts.includes(prev) && prev !== this._fan2Off() ? prev : (opts.includes("Auto") ? "Auto" : opts[1] ?? opts[0]) });
+    } else {
+      if (fan2) {
+        const cur = this._v("fan2");
+        if (cur && cur !== this._fan2Off()) { try { localStorage.setItem(key, cur); } catch (_e) { /* stockage indisponible */ } }
+        this._call("select", "select_option", { entity_id: fan2, option: this._fan2Off() });
+      }
+      if (this._v("relax") !== "on") this._call("switch", "turn_on", { entity_id: relax });
+    }
+  }
   _onDD(el) {
     const v = el.value, clim = this._resolved.climate;
     switch (el.dataset.dd) {
       case "preset": this._call("climate", "set_preset_mode", { entity_id: clim, preset_mode: v }); break;
-      case "fan1": this._call("climate", "set_fan_mode", { entity_id: clim, fan_mode: v }); break;
+      case "fan1":
+        // « Arrêt » = mode Relax du poêle (V1 coupé) ; une vitesse le désactive
+        if (v === "__off__") { if (this._v("relax") !== "on") this._call("switch", "turn_on", { entity_id: this._resolved.relax }); break; }
+        if (this._v("relax") === "on") this._call("switch", "turn_off", { entity_id: this._resolved.relax });
+        this._call("climate", "set_fan_mode", { entity_id: clim, fan_mode: v }); break;
       case "fan2": this._call("select", "select_option", { entity_id: this._resolved.fan2, option: v }); break;
     }
   }
@@ -1387,6 +1580,94 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .tag.rx { background: rgba(46,165,95,.16); color: #2ea55f; }
 .tag.off { background: rgba(127,127,127,.10); color: var(--secondary-text-color); opacity: .55; }
 .tag.away { background: rgba(66,133,244,.16); color: #3b78e7; }
+/* ---- 2026.12.8 : Vitrine ---- */
+ha-card { border-radius: 24px; font-family: "Nunito", ui-rounded, "SF Pro Rounded", "Varela Round", var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif)); }
+ha-card button, ha-card select { font-family: inherit; }
+.hero { margin: -14px -14px 0; padding: 14px 16px 16px; position: relative; background: var(--ecc-hero-bg, transparent); }
+.hero.on { --ecc-hero-bg: radial-gradient(55% 48% at 24% 52%, rgba(255,150,70,.30), transparent 72%), linear-gradient(180deg, rgba(255,140,60,.07), transparent 60%); }
+.hero.alarm { --ecc-hero-bg: radial-gradient(55% 48% at 24% 52%, rgba(229,57,53,.16), transparent 72%); }
+.hrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.hrow .title { font-size: 18px; font-weight: 700; }
+.hrow .chip { background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, rgba(127,127,127,.2)); box-shadow: 0 1px 3px rgba(0,0,0,.05); padding: 6px 10px 6px 12px; border-radius: 16px; }
+.hmain { display: grid; grid-template-columns: 40% 1fr; gap: 14px; align-items: center; margin-top: 10px; }
+.hstove { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.hstove .imgw, .hstove .imgbar { width: 100%; max-width: 150px; }
+.hstove .imgw { margin-top: 14px; } .hstove .imgw img { filter: drop-shadow(0 16px 16px rgba(0,0,0,.22)) !important; }
+.hstove .stove { width: 100%; max-width: 150px; }
+.hinfo { min-width: 0; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.pill.on { background: rgba(240,107,33,.14); color: #d9531e; }
+.pill.asleep { background: rgba(255,190,60,.22); color: #a26600; }
+.pill.off { background: rgba(127,127,127,.14); color: var(--secondary-text-color); }
+.pill.alarm { background: rgba(229,57,53,.14); color: #e53935; }
+.hk { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--secondary-text-color); margin-top: 12px; }
+.hset { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.hset .round.lg { width: 38px; height: 38px; flex: none; } .hset .hbig { min-width: 0; }
+.hbig { font-size: 50px; font-weight: 600; letter-spacing: -1.5px; line-height: 1; }
+.hbig sup { font-size: 20px; letter-spacing: 0; vertical-align: top; position: relative; top: 6px; }
+.hamb { font-size: 14px; margin-top: 6px; white-space: pre-line; }
+.hsub { font-size: 12px; line-height: 1.5; color: var(--secondary-text-color); margin-top: 6px; }
+.round.lg { width: 46px; height: 46px; background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+.round.lg ha-icon { --mdc-icon-size: 22px; }
+.pw { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 52px; margin-top: 16px; border-radius: 18px; font-size: 15px; font-weight: 700; }
+.pw ha-icon { --mdc-icon-size: 20px; }
+.pw.on { background: linear-gradient(135deg, #ff8a3d, #e24f16); color: #fff; box-shadow: 0 10px 22px -10px rgba(240,90,20,.8); }
+.pw.asleep { background: transparent; color: #b07000; border: 1.5px solid #ffc85c; width: auto; height: 40px; padding: 0 18px; margin: 14px auto 0; font-size: 13px; border-radius: 14px; }
+.row2.three { grid-template-columns: repeat(3, 1fr); }
+.btn.asleepbtn { background: transparent; border: 1.5px solid #ffc85c; color: #b07000; } .btn.asleepbtn ha-icon { color: #b07000; }
+.swrap { position: relative; }
+.sarr { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 32px; height: 32px; border-radius: 50%; background: var(--card-background-color, #fff); box-shadow: 0 2px 8px rgba(0,0,0,.18); display: none; align-items: center; justify-content: center; }
+.sarr.l { left: -4px; } .sarr.r { right: -4px; }
+@media (hover: hover) and (pointer: fine) { .swrap:hover .sarr { display: inline-flex; } .swrap.atl .sarr.l, .swrap.atr .sarr.r { display: none; } }
+.profiles.strip.dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.profiles.strip.dragging .pcard { pointer-events: none; }
+.pdots i { cursor: pointer; }
+.pw.off { background: var(--primary-text-color, #1d1a22); color: var(--card-background-color, #fff); }
+.pw.confirm { background: rgba(229,57,53,.15); color: #e53935; }
+.pw:active { transform: scale(.98); }
+.sec-r { display: inline-flex; align-items: center; gap: 10px; }
+.link { color: var(--ecc-accent); font-size: 13px; font-weight: 600; padding: 0; }
+.sec-title { font-size: 16px; font-weight: 800; }
+.ptemp { font-weight: 700 !important; }
+.dd, .btn, .tile { border-radius: 16px; }
+.dd { padding: 8px 26px 9px 12px; }
+.profiles.strip, .profiles:has(.pcard) { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 14px; gap: 10px; margin: 0 -14px; padding: 2px 14px 4px; scrollbar-width: none; }
+.profiles::-webkit-scrollbar { display: none; }
+.pcard { flex: 0 0 46%; min-width: 160px; max-width: 200px; scroll-snap-align: start; box-sizing: border-box; display: flex; flex-direction: column; padding: 8px 10px; border-radius: 16px; background: var(--ecc-soft); border: 1.5px solid transparent; cursor: pointer; }
+.pcard.cur { background: rgba(240,107,33,.09); border-color: rgba(240,107,33,.45); }
+.pcard.dis { opacity: .45; }
+.pbadge { font-size: 9px; font-weight: 700; letter-spacing: .5px; color: #d9531e; margin-bottom: 0; line-height: 1.2; }
+.pbadge.off { color: var(--secondary-text-color); }
+.pbadge.next { color: var(--secondary-text-color); }
+.profiles.fold2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; overflow: visible; }
+.profiles.fold2 .pcard { max-width: none; min-width: 0; }
+.pcard.none { justify-content: center; }
+.pname { font-size: 14px; line-height: 1.25; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phours { font-size: 11px; color: var(--secondary-text-color); margin-top: 1px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; flex: 1; align-content: flex-start; }
+.pt { font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 5px; background: var(--card-background-color, #fff); color: var(--secondary-text-color); white-space: nowrap; }
+.pt.run { background: rgba(240,107,33,.16); color: #c4490f; } .pt.sb { background: rgba(255,190,60,.25); color: #a26600; }
+.pt.rx { background: rgba(46,165,95,.16); color: #2ea55f; } .pt.stop { background: rgba(97,97,97,.16); color: var(--primary-text-color); }
+.pfoot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.ptemp { font-size: 19px; font-weight: 300; color: var(--ecc-accent); } .ptemp.off { color: var(--secondary-text-color); }
+.ppm { display: flex; gap: 4px; }
+.ppm .round.sm { background: var(--card-background-color, #fff); width: 26px; height: 26px; }
+.pdots { display: flex; justify-content: center; gap: 5px; margin-top: 6px; }
+.pdots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(127,127,127,.3); }
+.pdots i.a { width: 16px; background: var(--ecc-accent); }
+.gtiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gt { display: grid; grid-template-columns: 38px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 7px 8px; border-radius: 16px; background: var(--ecc-soft); cursor: pointer; min-width: 0; }
+.gt:active { transform: scale(.97); }
+.gt svg { width: 38px; height: 38px; display: block; grid-row: span 2; }
+.gt .gtrack { fill: none; stroke: rgba(127,127,127,.18); stroke-width: 8; }
+.gt .gnum { font-size: 26px; font-weight: 700; } .gt .gsm { display: none; }
+.gt.warn { background: rgba(255,190,60,.18); } .gt.alarm { background: rgba(229,57,53,.10); }
+.gl { font-size: 12px; color: var(--secondary-text-color); line-height: 1.2; align-self: end; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx { font-size: 11px; font-weight: 700; color: var(--secondary-text-color); align-self: start; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile { align-items: flex-start; text-align: left; padding: 12px; gap: 1px; }
+.tile ha-icon { --mdc-icon-size: 20px; margin-bottom: 4px; }
+.tl { font-size: 11px; } .tv { font-size: 17px; font-weight: 700; }
 .overlay { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; box-sizing: border-box; background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 20px 20px 0 0; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); }
 @media (min-width: 700px) { .overlay { align-items: center; } .sheet { border-radius: 20px; } }
@@ -1630,6 +1911,13 @@ class EdilkaminControlCardEditor extends HTMLElement {
 
 // La carte est chargée très tôt par l'intégration : dans Home Assistant, attendre que l'interface ait
 // installé son registre d'éléments personnalisés avant de déclarer la carte.
+// Police ronde (Nunito) : chargée une fois dans la page ; sans Internet, police ronde du système ou police de Home Assistant
+if (!document.getElementById("ecc-font-nunito")) {
+  const l = document.createElement("link");
+  l.id = "ecc-font-nunito"; l.rel = "stylesheet";
+  l.href = "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap";
+  document.head.appendChild(l);
+}
 const eccDefine = () => {
   if (!customElements.get("edilkamin-control-card")) customElements.define("edilkamin-control-card", EdilkaminControlCard);
   if (!customElements.get("edilkamin-control-card-editor")) customElements.define("edilkamin-control-card-editor", EdilkaminControlCardEditor);

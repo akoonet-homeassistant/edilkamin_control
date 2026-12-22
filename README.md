@@ -176,8 +176,8 @@ climate: climate.poele
 |---|---|
 | ![Carte](docs/screenshots/carte.png) | ![Carte sombre](docs/screenshots/carte_sombre.png) |
 
-- **Thermostat** : cadran comme la commande de thermostat de Home Assistant (température actuelle, arc jusqu'à la consigne, Chauffage / En veille / Éteint, boutons − / +).
-- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). Un appui sur « En veille » demande « Éteindre ? » puis l'arrête vraiment. Un arrêt par le Stand-by se reconnaît au thermostat qui reste sur « Chauffage » jusqu'à la fin de l'extinction ; au démarrage de Home Assistant, l'intégration relit l'historique des 24 dernières heures pour retrouver une mise en veille.
+- **Présentation « Vitrine »** (2026.12.8) : le poêle à gauche (flamme quand il chauffe, rien dans la vitre à l'arrêt ou en veille), à droite l'état, la consigne en grand entre − et +, la température actuelle, la puissance et les ventilations. Police ronde (Nunito, chargée depuis Google Fonts ; sans Internet, police ronde du système ou police de Home Assistant). Les couleurs suivent le thème clair ou sombre de Home Assistant.
+- **Bouton marche/arrêt à 3 états** (2026.12.5) : **Allumé** (chauffe, allumage ou extinction), **En veille** (arrêté par son Stand-by, consigne atteinte : il se rallumera seul quand la pièce refroidira) ou **Éteint** (il ne repartira qu'au prochain changement de plage ou rallumé à la main). En veille, le gros bouton laisse la place à un bouton **Éteindre** dans Ventilation & modes, à côté du Stand-by (sans cette partie, un petit bouton reste sous le poêle) ; un appui demande « Éteindre ? » puis l'arrête vraiment. Un arrêt par le Stand-by se reconnaît au thermostat qui reste sur « Chauffage » jusqu'à la fin de l'extinction ; au démarrage de Home Assistant, l'intégration relit l'historique des 24 dernières heures pour retrouver une mise en veille.
 
   ![Allumé, En veille, Éteint](docs/screenshots/bouton_etats.png)
 - **Thermomètre** : un capteur de température choisi dans l'éditeur s'affiche sous le titre (« Salon : 21,6°C ») ; un appui ouvre sa fiche.
@@ -189,16 +189,19 @@ climate: climate.poele
 
 #### Éditeur
 
-- **Parties affichées** : en haut de l'éditeur, des interrupteurs affichent ou masquent les parties Poêle, Réglages manuels, Programmation (liste des programmations) et Suivi, ainsi que le graphique des 24 dernières heures dans Suivi. Le bouton « Gérer les programmations » reste toujours affiché : dans la partie Poêle, ou dans la section Programmation quand la partie Poêle est masquée.
+- **Parties affichées** : en haut de l'éditeur, des interrupteurs affichent ou masquent les parties Poêle, Réglages manuels, Programmation (liste des programmations) et Suivi, ainsi que le graphique des 24 dernières heures dans Suivi. L'accès aux programmations reste toujours affiché : lien « Gérer › » dans le titre Programmation, ou bouton « Gérer les programmations » quand la partie Poêle est masquée.
 - **Options de l'intégration** : un bouton en haut de l'éditeur de la carte ouvre directement les options de l'intégration (fenêtres, présence, historique, planning de secours…), communes à toutes les cartes. Enregistrer la carte avant : l'éditeur se ferme.
 
 <img src="docs/screenshots/editeur.png" alt="Éditeur" width="360">
 
 #### Programmations
 
-- **Gérer les programmations** ouvre le menu : liste, modification, création et suppression.
-- **Replier / déployer** : un appui sur le titre « Programmation » (flèche ▸ / ▾) replie la liste sur la seule programmation en cours, affichée en entier (horaires, jours, consigne réglable, étiquettes) ; sans programmation en cours, l'heure du prochain changement s'affiche. L'état est retenu sur chaque appareil.
-- Les étiquettes d'une programmation (Puissance, V1, V2, Marche / Stand-by / Arrêt, Silence, Si absent) changent la valeur à chaque appui. Une programmation en Arrêt n'affiche que son mode et « Si absent », et « Arrêt » à la place de la consigne ; dans la fiche de modification, le mode se choisit entre Marche, Stand-by et Arrêt. « Si absent » (affichée quand une présence est configurée) indique la programmation appliquée à la place quand la maison est vide, ou « inchangée » si la programmation s'applique quand même.
+- **Gérer ›** (titre Programmation) ouvre le menu : liste, modification, création et suppression.
+- **Bande des plages** (2026.12.8) : les programmations défilent en cartes, la plage en cours en premier (« EN COURS »), avec nom, horaires, jours, étiquettes courtes (puissance, ventilations hors Auto, Marche / Stand-by, Silence) et consigne réglable par − / +. Un appui sur une carte ouvre sa modification (c'est là que se trouve l'interrupteur d'activation ; une plage inactive est pâlie). Au doigt : glisser ; à la souris : molette, glisser, flèches ‹ › au survol ou points sous la bande.
+- **Replier / déployer** : un appui sur le titre « Programmation » (flèche ▸ / ▾) replie la bande sur la plage en cours et, à côté, la suivante (« ENSUITE » et son heure : celle qui démarre à la fin de la plage en cours, même quand une programmation est forcée ; jours de la semaine pris en compte). L'état est retenu sur chaque appareil.
+
+  <img src="docs/screenshots/programmation_repliee.png" alt="Programmation repliée" width="420">
+- Dans le menu des programmations, les étiquettes d'une programmation (Puissance, V1, V2, Marche / Stand-by / Arrêt, Silence, Si absent) changent la valeur à chaque appui. Une programmation en Arrêt n'affiche que son mode et « Si absent », et « Arrêt » à la place de la consigne ; dans la fiche de modification, le mode se choisit entre Marche, Stand-by et Arrêt. « Si absent » (affichée quand une présence est configurée) indique la programmation appliquée à la place quand la maison est vide, ou « inchangée » si la programmation s'applique quand même.
 - **Classement** : dans le menu des programmations, les flèches ▲ ▼ changent l'ordre (la plus haute l'emporte en cas de chevauchement).
 - **Heures** : début et fin se règlent avec − / + par pas de 5 minutes (appui long pour défiler) ; un appui sur l'heure ouvre le sélecteur.
 - **Jours fériés** : bouton sous les jours de la semaine. Il est grisé tant qu'aucun calendrier de jours fériés n'est choisi dans les options de l'intégration ; la liste affiche alors « + fériés ».
@@ -209,8 +212,14 @@ climate: climate.poele
 |---|---|---|
 | ![Liste](docs/screenshots/menu_liste.png) | ![Modification](docs/screenshots/menu_edition.png) | ![Nouvelle](docs/screenshots/menu_nouvelle.png) |
 
+#### Ventilation & modes
+
+- **Ventil. 1** : le premier choix, **Arrêt**, active le mode Relax du poêle (ventilateur 1 coupé) ; choisir une vitesse le désactive.
+- **Silence** (2026.12.8) : coupe les 2 ventilateurs (Relax pour V1, Arrêt pour V2). Le désactiver remet V2 à sa vitesse d'avant (retenue sur l'appareil, sinon Auto).
+
 #### Suivi
 
+- **Jauges** (2026.12.8) : Granulés (anneau : autonomie estimée / durée moyenne d'un réservoir, heures restantes au centre, ambre quand le réservoir est bientôt vide), Allumages (nombre du jour), Alarme (coche verte, ou point d'exclamation rouge et nom de l'alarme).
 - **Tuile Allumages** : un appui ouvre les allumages des 3 derniers jours, regroupés par jour.
 
 ![Allumages](docs/screenshots/menu_allumages.png)
@@ -479,8 +488,8 @@ climate: climate.stove
 |---|---|
 | ![Card](docs/screenshots/carte.png) | ![Dark card](docs/screenshots/carte_sombre.png) |
 
-- **Thermostat**: dial like Home Assistant's thermostat control (current temperature, arc up to the setpoint, Heat / Standby / Off, − / + buttons).
-- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). Tapping “Standby” asks “Turn off?” and then really stops it. A Standby stop is recognised by the thermostat staying on “Heat” until the end of the shutdown; when Home Assistant starts, the integration reads the last 24 hours of history to find a standby stop.
+- **“Showcase” layout** (2026.12.8): the stove on the left (flame when heating, nothing behind the glass when off or on standby), on the right the state, the large setpoint between − and +, the current temperature, power and fans. Rounded font (Nunito, loaded from Google Fonts; offline, the system rounded font or Home Assistant's font). Colours follow Home Assistant's light or dark theme.
+- **3-state on/off button** (2026.12.5): **On** (heating, igniting or shutting down), **Standby** (stopped by its Standby, setpoint reached: it will relight by itself when the room cools down) or **Off** (it will only restart at the next slot change or when turned on by hand). On standby, the big button gives way to a **Turn off** button in Fans & modes, next to Standby (without that part, a small button stays under the stove); a tap asks “Turn off?” and then really stops it. A Standby stop is recognised by the thermostat staying on “Heat” until the end of the shutdown; when Home Assistant starts, the integration reads the last 24 hours of history to find a standby stop.
 
   ![On, Standby, Off](docs/screenshots/bouton_etats.png)
 - **Thermometer**: a temperature sensor chosen in the editor is shown under the title (“Living room: 21.6°C”); a tap opens its details.
@@ -492,16 +501,19 @@ climate: climate.stove
 
 #### Editor
 
-- **Displayed parts**: at the top of the editor, switches show or hide the Stove, Manual settings, Schedules (schedule list) and Tracking parts, and the last 24 hours graph in Tracking. The “Manage schedules” button is always shown: in the Stove part, or in the Schedules section when the Stove part is hidden.
+- **Displayed parts**: at the top of the editor, switches show or hide the Stove, Manual settings, Schedules (schedule list) and Tracking parts, and the last 24 hours graph in Tracking. Access to the schedules is always shown: “Manage ›” link in the Schedules title, or “Manage schedules” button when the Stove part is hidden.
 - **Integration options**: a button at the top of the card editor opens the integration options directly (windows, presence, history, fallback schedule…), shared by all cards. Save the card first: the editor closes.
 
 <img src="docs/screenshots/editeur.png" alt="Editor" width="360">
 
 #### Schedules
 
-- **Manage schedules** opens the menu: list, edit, create and delete.
-- **Fold / unfold**: tapping the “Schedules” title (▸ / ▾ arrow) folds the list down to the running schedule only, shown in full (times, days, adjustable setpoint, tags); with no schedule running, the next change time is shown. The state is kept on each device.
-- The tags of a schedule (Power, V1, V2, Run / Standby / Off, Silent, If away) change the value on each tap. An Off schedule only shows its mode and “If away”, and “Off” instead of the setpoint; in the edit sheet, the mode is chosen between Run, Standby and Off. “If away” (shown when presence is configured) gives the schedule applied instead when the house is empty, or “unchanged” when the schedule still applies.
+- **Manage ›** (Schedules title) opens the menu: list, edit, create and delete.
+- **Slot strip** (2026.12.8): schedules scroll as cards, the running slot first (“IN PROGRESS”), with name, times, days, short tags (power, fans other than Auto, Run / Standby, Silent) and setpoint adjustable with − / +. Tapping a card opens its edit sheet (where the activation switch is; an inactive slot is faded). Touch: swipe; mouse: wheel, drag, ‹ › arrows on hover or the dots under the strip.
+- **Fold / unfold**: tapping the “Schedules” title (▸ / ▾ arrow) folds the strip down to the running slot and, next to it, the next one (“NEXT” and its time: the one starting when the running slot ends, even when a schedule is forced; weekdays taken into account). The state is kept on each device.
+
+  <img src="docs/screenshots/programmation_repliee.png" alt="Folded schedules" width="420">
+- In the schedules menu, the tags of a schedule (Power, V1, V2, Run / Standby / Off, Silent, If away) change the value on each tap. An Off schedule only shows its mode and “If away”, and “Off” instead of the setpoint; in the edit sheet, the mode is chosen between Run, Standby and Off. “If away” (shown when presence is configured) gives the schedule applied instead when the house is empty, or “unchanged” when the schedule still applies.
 - **Ordering**: in the schedule menu, the ▲ ▼ arrows change the order (the highest wins when schedules overlap).
 - **Times**: start and end are set with − / + in 5-minute steps (hold to scroll); tapping the time opens the picker.
 - **Public holidays**: button under the weekdays. It is greyed out until a public holidays calendar is chosen in the integration options; the list then shows “+ fériés” (“+ holidays” in English).
@@ -512,8 +524,14 @@ climate: climate.stove
 |---|---|---|
 | ![List](docs/screenshots/menu_liste.png) | ![Edit](docs/screenshots/menu_edition.png) | ![New](docs/screenshots/menu_nouvelle.png) |
 
+#### Fans & modes
+
+- **Fan 1**: the first choice, **Off**, turns on the stove's Relax mode (fan 1 stopped); choosing a speed turns it off.
+- **Silent** (2026.12.8): stops both fans (Relax for fan 1, Off for fan 2). Turning it off puts fan 2 back to its previous speed (remembered on the device, otherwise Auto).
+
 #### Tracking
 
+- **Gauges** (2026.12.8): Pellets (ring: estimated autonomy / average hopper duration, remaining hours in the centre, amber when the hopper is nearly empty), Ignitions (today's count), Alarm (green tick, or red exclamation mark and alarm name).
 - **Ignitions tile**: a tap opens the ignitions of the last 3 days, grouped by day.
 
 ![Ignitions](docs/screenshots/menu_allumages.png)
