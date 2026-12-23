@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.10";
+const ECC_VERSION = "2026.12.11";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -1591,7 +1591,12 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 ha-card { border-radius: 24px; font-family: "Nunito", ui-rounded, "SF Pro Rounded", "Varela Round", var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif)); }
 ha-card button, ha-card select { font-family: inherit; }
 .hero { margin: -14px -14px 0; padding: 14px 16px 16px; position: relative; background: var(--ecc-hero-bg, transparent); }
-.hero.on { --ecc-hero-bg: radial-gradient(55% 48% at 24% 52%, rgba(255,150,70,.30), transparent 72%), linear-gradient(180deg, rgba(255,140,60,.07), transparent 60%); }
+.hero.on { --ecc-hero-bg: radial-gradient(60% 56% at 24% 54%, rgba(255,140,55,.36), transparent 74%), linear-gradient(180deg, rgba(255,140,60,.08), transparent 62%); }
+.hstove .imgw { position: relative; isolation: isolate; }
+.hero.on .hstove .imgw::before { content: ""; position: absolute; inset: -16% -36%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,115,25,.55), rgba(255,145,55,.22) 55%, transparent); animation: ecc-halo 3.2s ease-in-out infinite; }
+.hero.on .hstove .imgw img { filter: drop-shadow(0 0 12px rgba(255,115,25,.5)) drop-shadow(0 16px 16px rgba(0,0,0,.22)) !important; }
+@keyframes ecc-halo { 0%,100% { opacity: .7; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .hero.on .hstove .imgw::before { animation: none; } }
 .hero.alarm { --ecc-hero-bg: radial-gradient(55% 48% at 24% 52%, rgba(229,57,53,.16), transparent 72%); }
 .hrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .hrow .title { font-size: 18px; font-weight: 700; }

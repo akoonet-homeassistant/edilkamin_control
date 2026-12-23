@@ -610,7 +610,6 @@ class EdilkaminController:
         manuel = st["manual"]
         complet = kind == K_PLANNING_ON
         derog = st["override"]
-        ref = float(st["override_ref"] or 0)
         forcer = kind == K_FORCED and forced is not None
         planif = st["planning"]
         n = forced or cible
@@ -1965,8 +1964,12 @@ class EdilkaminController:
                      "at": now.isoformat(), "filled_at": r.get("filled_at")}
         if h_at > 0.5:
             r["durations"] = ([round(h_at, 1)] + list(r.get("durations") or []))[:10]
-        # Compteur : chauffe depuis at ; la période en cours (since) est déjà comptée dans since_h
+        # Compteur : chauffe depuis at ; la période en cours (since) est déjà comptée dans since_h.
+        # Une chauffe commencée avant at ne compte qu'à partir de at (sinon la chauffe d'avant le sac s'ajoute).
         since = dt_util.parse_datetime(r["since"]) if r.get("since") else None
+        if since and since < at:
+            since = at
+            r["since"] = at.isoformat()
         running = max(0.0, (now - since).total_seconds()) / 3600 if since else 0.0
         r["hours"] = max(0.0, since_h - running)
         r["filled_at"] = at.isoformat()
@@ -1982,9 +1985,15 @@ class EdilkaminController:
         """Correction manuelle du réservoir : chauffe depuis le remplissage et/ou durées des derniers réservoirs."""
         r = self.reservoir
         if hours is not None:
+            now = dt_util.utcnow()
+            hours = float(hours)
             since = dt_util.parse_datetime(r["since"]) if r.get("since") else None
-            running = max(0.0, (dt_util.utcnow() - since).total_seconds()) / 3600 if since else 0.0
-            r["hours"] = max(0.0, float(hours) - running)
+            running = max(0.0, (now - since).total_seconds()) / 3600 if since else 0.0
+            if since and running > hours:
+                # Chauffe en cours plus longue que la valeur voulue : la période en cours repart d'autant plus tard
+                r["since"] = (now - timedelta(hours=hours)).isoformat()
+                running = hours
+            r["hours"] = max(0.0, hours - running)
             r["alerted"] = self.reservoir_low()
         if durations is not None:
             r["durations"] = [round(float(d), 1) for d in durations if float(d) > 0][:10]
