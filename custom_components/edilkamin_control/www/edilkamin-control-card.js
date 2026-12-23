@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.11";
+const ECC_VERSION = "2026.12.12";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -131,6 +131,8 @@ const ECC_PLANNER_KEYS = {
   alarm_hist: "last_alarm",       // sensor : dernière alarme (attribut history, 10 dernières)
   ign_hist: "last_ignition",       // sensor : dernier allumage (attribut history, 3 jours)
 };
+// Position de la bande des programmations, par poêle (gardée entre les rendus et les recréations de la carte)
+const ECC_STRIP_POS = new Map();
 const ECC_PROFILE_KEYS = ["profile_active", "profile_start", "profile_end", "profile_setpoint", "profile_mode", "profile_name",
   "profile_power", "profile_fan1", "profile_fan2", "profile_relax", "profile_absent"];
 const eccIsSb = (m) => /^stand/i.test(String(m || ""));
@@ -317,7 +319,7 @@ class EdilkaminControlCard extends HTMLElement {
     const parts = [];
     if (c.mode === "planning") {
       // Carte « menu » autonome : le gestionnaire de programmations seul
-      this.shadowRoot.innerHTML = `<style>${ECC_CSS}</style><ha-card class="mgr-card">${this._manager(false)}</ha-card>`;
+      this._paint("mgr-card", this._manager(false), "");
       this._bind();
       return;
     }
@@ -327,21 +329,49 @@ class EdilkaminControlCard extends HTMLElement {
     if (this._resolved.planning || this._resolved.profiles.length) parts.push(this._planning(c.show_planning !== false));
     if (c.show_tracking) parts.push(this._tracking());
     const ov = this._page !== null ? `<div class="overlay" data-act="close-bg"><div class="sheet">${this._manager(true)}</div></div>` : "";
-    this.shadowRoot.innerHTML = `<style>${ECC_CSS}</style><ha-card>${parts.join('<div class="sep"></div>')}</ha-card>${ov}`;
+    this._paint("", parts.join('<div class="sep"></div>'), ov);
     this._bind();
+  }
+
+  // Le ha-card est gardé d'un rendu à l'autre : seul son contenu est remplacé. Un nouveau ha-card
+  // n'affiche son contenu qu'après son propre rendu ; entre-temps la carte n'a plus de hauteur,
+  // ce qui faisait remonter la page et revenir la bande des programmations au début.
+  _paint(cls, inner, ov) {
+    const root = this.shadowRoot;
+    const top = (sel) => [...root.children].find((e) => e.matches(sel));
+    let card = top("ha-card"), layer = top(".ecc-ov");
+    if (!card || !layer) {
+      root.innerHTML = `<style>${ECC_CSS}</style><ha-card></ha-card><div class="ecc-ov"></div>`;
+      card = top("ha-card"); layer = top(".ecc-ov");
+    }
+    if (card.className !== cls) card.className = cls;
+    card.innerHTML = inner;
+    layer.innerHTML = ov;
   }
 
   _bind() {
     const strip = this.shadowRoot.querySelector(".profiles.strip");
     if (strip) {
-      strip.scrollLeft = this._stripX || 0;
+      // Position gardée par programmation affichée (et non en pixels) : elle survit au nouveau rendu,
+      // à la recréation de la carte et au changement d'ordre (programmation en cours placée en premier)
+      const key = this._config?.climate || "";
+      const cards = [...strip.querySelectorAll(".pcard")];
+      const keep = ECC_STRIP_POS.get(key);
+      const anchor = keep && cards.find((c) => c.dataset.page === keep.n);
+      const first = cards[0];
+      const apply = () => { if (anchor && first) strip.scrollLeft = keep.end ? strip.scrollWidth : anchor.offsetLeft - first.offsetLeft; };
       const dots = [...this.shadowRoot.querySelectorAll(".pdots i")];
       const wrap = strip.parentElement;
+      let ready = false;
       const sync = () => {
-        this._stripX = strip.scrollLeft;
         const w = strip.firstElementChild ? strip.firstElementChild.offsetWidth + 10 : 1;
         const max = strip.scrollWidth - strip.clientWidth;
         const i = strip.scrollLeft >= max - 2 ? dots.length - 1 : Math.round(strip.scrollLeft / w);
+        // Bande non affichée (largeur nulle) : ne pas écraser la position gardée
+        if (ready && strip.clientWidth > 0 && cards.length) {
+          const c = cards[Math.min(cards.length - 1, Math.round(strip.scrollLeft / w))];
+          ECC_STRIP_POS.set(key, { n: c.dataset.page, end: max > 2 && strip.scrollLeft >= max - 2 });
+        }
         dots.forEach((d, k) => d.classList.toggle("a", k === i));
         wrap.classList.toggle("atl", strip.scrollLeft <= 2);
         wrap.classList.toggle("atr", strip.scrollLeft >= max - 2);
@@ -364,7 +394,16 @@ class EdilkaminControlCard extends HTMLElement {
       });
       const end = () => { if (drag?.moved) { this._dragged = Date.now(); } drag = null; strip.classList.remove("dragging"); };
       strip.addEventListener("pointerup", end); strip.addEventListener("pointerleave", end);
-      (window.requestAnimationFrame || setTimeout)(sync);
+      // Dans HA, le nouveau ha-card n'affiche son contenu qu'après son propre rendu : tant que la bande
+      // n'a pas de largeur, la position ne peut pas être appliquée (elle reviendrait au début)
+      const raf = window.requestAnimationFrame || ((f) => setTimeout(f, 16));
+      const restore = (tries = 0) => {
+        if (!strip.isConnected) return;
+        if (strip.clientWidth === 0 && tries < 30) { raf(() => restore(tries + 1)); return; }
+        apply(); sync(); ready = true;
+      };
+      apply();
+      raf(() => restore());
     }
     this.shadowRoot.querySelectorAll("[data-act]").forEach((el) => el.addEventListener("click", (ev) => this._onAction(ev, el)));
     this.shadowRoot.querySelectorAll("select[data-sel]").forEach((el) => el.addEventListener("change", () => this._onSelect(el)));
