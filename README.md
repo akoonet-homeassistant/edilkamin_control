@@ -244,6 +244,7 @@ climate: climate.poele
 | `title` | Poêle | Titre |
 | `temperature_entity` | — | Thermomètre affiché sous le titre (capteur de température) |
 | `temperature_name` | nom de l'entité | Nom affiché devant la température du thermomètre |
+| `relight_delta` | `1` | Écart sous la consigne auquel le poêle se rallume en veille (ligne « relance sous ») |
 | `image` | `bild9` | `bild9` (Edilkamin Bild 9+), `generic` (dessin simple) ou adresse d'une image (ex. `/local/poele.svg`) |
 | `image_window` | — | Vitre d'une image personnelle, en % d'un cadre 140 × 212 : `x`, `y`, `width`, `height` |
 | `image_calibration` | `false` | Affiche le cadre de la vitre pour la régler |
@@ -557,6 +558,7 @@ climate: climate.stove
 | `title` | Stove | Title |
 | `temperature_entity` | — | Thermometer shown under the title (temperature sensor) |
 | `temperature_name` | entity name | Name shown before the thermometer's temperature |
+| `relight_delta` | `1` | Gap below the setpoint at which the stove relights in standby (“relights below” line) |
 | `image` | `bild9` | `bild9` (Edilkamin Bild 9+), `generic` (simple drawing) or a picture URL (e.g. `/local/stove.svg`) |
 | `image_window` | — | Glass of your own picture, in % of a 140 × 212 frame: `x`, `y`, `width`, `height` |
 | `image_calibration` | `false` | Shows the glass frame to adjust it |

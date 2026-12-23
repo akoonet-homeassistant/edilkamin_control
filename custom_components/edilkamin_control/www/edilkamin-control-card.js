@@ -4,7 +4,7 @@
  * et la programmation de l'intégration Edilkamin Control.
  * Aucune dépendance (pas de button-card, card-mod, stack-in-card).
  */
-const ECC_VERSION = "2026.12.12";
+const ECC_VERSION = "2026.12.13";
 
 // Échappement HTML de toute valeur venant de Home Assistant ou de la configuration
 // (noms de programmation, états, options, libellés d'alarme, noms d'entités…)
@@ -336,6 +336,11 @@ class EdilkaminControlCard extends HTMLElement {
   // Le ha-card est gardé d'un rendu à l'autre : seul son contenu est remplacé. Un nouveau ha-card
   // n'affiche son contenu qu'après son propre rendu ; entre-temps la carte n'a plus de hauteur,
   // ce qui faisait remonter la page et revenir la bande des programmations au début.
+  _relightDelta() {
+    const d = Number(this._config?.relight_delta);
+    return Number.isFinite(d) && d >= 0 ? d : 1;
+  }
+
   _paint(cls, inner, ov) {
     const root = this.shadowRoot;
     const top = (sel) => [...root.children].find((e) => e.matches(sel));
@@ -460,7 +465,8 @@ class EdilkaminControlCard extends HTMLElement {
     const target = Number(a.temperature), cur = Number(a.current_temperature);
     const txt = Number.isFinite(target) ? this._fmt(target, step < 1 ? 1 : 0) : "—";
     const amb = `${this._t("now_temp")} ${Number.isFinite(cur) ? this._fmt(cur) + "°" : "—"}`
-      + (asleep && Number.isFinite(target) ? `\n${this._t("relight_below")} ${this._fmt(target)}°` : "");
+      // En veille, le poêle se rallume dès que la pièce descend de 1° sous la consigne (relight_delta)
+      + (asleep && Number.isFinite(target) ? `\n${this._t("relight_below")} ${this._fmt(target - this._relightDelta())}°` : "");
     const pillCls = ph === "alarm" ? "alarm" : asleep ? "asleep" : on ? "on" : "off";
     const pwCls = conf ? "confirm" : on ? "on" : asleep ? "asleep" : "off";
     const pwIcon = on ? "mdi:fire" : asleep ? "mdi:sleep" : "mdi:power";
