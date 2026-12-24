@@ -19,7 +19,14 @@ Elle n'intervient pas sur le poêle lui-même : tout passe par les entités publ
 
 ![Carte](docs/screenshots/carte.png)
 
-**Sommaire** : [Fonctions](#fonctions) · [Prérequis](#prérequis) · [Installation](#installation) · [Carte](#carte) · [Référence](#référence)
+**Sommaire** : [Avertissement](#️-avertissement) · [Fonctions](#fonctions) · [Prérequis](#prérequis) · [Installation](#installation) · [Carte](#carte) · [Référence](#référence)
+
+### ⚠️ Avertissement
+
+- **Utilisation à vos risques et périls.** Ce projet est fourni « tel quel », sans aucune garantie. Il pilote un poêle à granulés, y compris son allumage et son extinction, et demande d'installer un firmware sur un ESP32. Il ne remplace ni les sécurités du poêle, ni son entretien, ni un détecteur de monoxyde de carbone. Vérifiez son comportement en étant présent avant de vous y fier.
+- **Responsabilité.** L'auteur dégage toute responsabilité en cas de bug, de panne, de perte de données ou de tout autre dommage lié à son utilisation.
+- **Projet indépendant.** L'auteur n'est pas affilié à Edilkamin. Ce projet n'est ni approuvé ni soutenu par cette société.
+- **Compatibilité.** Une mise à jour de Home Assistant ou du firmware peut empêcher le projet de fonctionner. Consultez les notes de version avant de mettre à jour.
 
 ### Fonctions
 
@@ -333,7 +340,14 @@ It does not touch the stove itself: everything goes through the entities publish
 
 ![Card](docs/screenshots/carte.png)
 
-**Contents**: [Features](#features) · [Requirements](#requirements) · [Installation](#installation-1) · [Card](#card) · [Reference](#reference)
+**Contents**: [Disclaimer](#️-disclaimer) · [Features](#features) · [Requirements](#requirements) · [Installation](#installation-1) · [Card](#card) · [Reference](#reference)
+
+### ⚠️ Disclaimer
+
+- **Use at your own risk.** This project is provided "as is", without any warranty. It controls a pellet stove, including turning it on and off, and requires installing firmware on an ESP32. It does not replace the stove's safety devices, its maintenance or a carbon monoxide detector. Check how it behaves while you are at home before relying on it.
+- **Liability.** The author accepts no liability for any bug, failure, data loss or other damage related to its use.
+- **Independent project.** The author is not affiliated with Edilkamin. This project is neither endorsed nor supported by that company.
+- **Compatibility.** An update of Home Assistant or of the firmware may stop the project from working. Read the release notes before updating.
 
 ### Features
 
@@ -637,4 +651,4 @@ Retained message, QoS 1: `{"v":2,"p":[{"a":1,"d":390,"f":510,"c":205,"m":0,"pu":
 
 ---
 
-Firmware: fork of [netmb/Edilkamin_BT](https://github.com/netmb/Edilkamin_BT). Not affiliated with Edilkamin. MIT licence.
+Firmware: fork of [netmb/Edilkamin_BT](https://github.com/netmb/Edilkamin_BT). MIT licence.
